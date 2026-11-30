@@ -36,6 +36,123 @@ export interface BackupResult {
 export const DEFAULT_BACKUP_DRIVE_PATH = 'D:/el/backups/screenshots';
 
 /**
+ * Retrieves the agency name from database, defaulting to 'Agency' if not found.
+ */
+export async function getAgencyName(userId?: string): Promise<string> {
+  try {
+    if (userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          account: { select: { name: true } },
+        },
+      });
+      if (user?.account?.name?.trim()) {
+        return user.account.name.trim();
+      }
+    }
+
+    const defaultAccount = await prisma.account.findFirst({
+      select: { name: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (defaultAccount?.name?.trim()) {
+      return defaultAccount.name.trim();
+    }
+  } catch (err) {
+    console.warn('[ScreenshotBackup] Failed to query agency name:', err);
+  }
+  return 'Agency';
+}
+
+/**
+ * Returns the folder name conforming to requirement: Agency Name + Screenshot
+ */
+export function getAgencyFolderName(agencyName: string = 'Agency'): string {
+  const cleanName = sanitizeFileSystemName(agencyName || 'Agency');
+  return `${cleanName} Screenshot`;
+}
+
+/**
+ * Verifies whether the local disk / drive (e.g. C:, D:, F:, G:) physically exists on Windows.
+ */
+export function isLocalDiskAvailable(targetPath: string): boolean {
+  if (process.platform !== 'win32') {
+    return true;
+  }
+  try {
+    const match = targetPath.match(/^([a-zA-Z]):/);
+    if (match) {
+      const driveRoot = `${match[1].toUpperCase()}:\\`;
+      return fs.existsSync(driveRoot);
+    }
+    const parsed = path.parse(path.resolve(targetPath));
+    if (parsed.root && /^[a-zA-Z]:[/\\]?$/.test(parsed.root)) {
+      return fs.existsSync(parsed.root);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Finds a guaranteed safe storage path:
+ * 1. Inside C:\ with Agency Name + Screenshot in this name
+ * 2. If C:\ is not available or restricted, in Downloads with Agency Name + Screenshot
+ * 3. If Downloads is restricted, in os.tmpdir()
+ */
+export function getFallbackStoragePath(agencyFolderName: string): string {
+  if (process.platform === 'win32') {
+    // 1. Check inside C:\ with Agency Name + Screenshot
+    const cDriveCandidate = path.join('C:\\', agencyFolderName);
+    try {
+      if (fs.existsSync('C:\\')) {
+        if (!fs.existsSync(cDriveCandidate)) {
+          fs.mkdirSync(cDriveCandidate, { recursive: true });
+        }
+        // Test write to ensure directory is writable
+        const testFile = path.join(cDriveCandidate, '.write_check');
+        fs.writeFileSync(testFile, 'ok');
+        fs.unlinkSync(testFile);
+        return cDriveCandidate;
+      }
+    } catch (cErr) {
+      console.warn(`[ScreenshotBackup] Cannot write directly to C:\\${agencyFolderName}:`, cErr);
+    }
+
+    // 2. If C:\ is not available or write-protected, store in Downloads
+    const downloadsCandidate = path.join(os.homedir(), 'Downloads', agencyFolderName);
+    try {
+      if (!fs.existsSync(downloadsCandidate)) {
+        fs.mkdirSync(downloadsCandidate, { recursive: true });
+      }
+      return downloadsCandidate;
+    } catch (dlErr) {
+      console.warn(`[ScreenshotBackup] Cannot write to Downloads\\${agencyFolderName}:`, dlErr);
+    }
+  } else {
+    // On POSIX / Linux / macOS
+    const downloadsCandidate = path.join(os.homedir(), 'Downloads', agencyFolderName);
+    try {
+      if (!fs.existsSync(downloadsCandidate)) {
+        fs.mkdirSync(downloadsCandidate, { recursive: true });
+      }
+      return downloadsCandidate;
+    } catch {}
+  }
+
+  // 3. Fallback to temp directory
+  const tempCandidate = path.join(os.tmpdir(), agencyFolderName);
+  if (!fs.existsSync(tempCandidate)) {
+    try {
+      fs.mkdirSync(tempCandidate, { recursive: true });
+    } catch {}
+  }
+  return tempCandidate;
+}
+
+/**
  * Detects whether the current runtime is a serverless or read-only container environment (e.g. Vercel, AWS Lambda).
  */
 export function isServerlessEnvironment(): boolean {
@@ -49,62 +166,175 @@ export function isServerlessEnvironment(): boolean {
 
 /**
  * Safely resolves destination backup paths across Windows, Linux, macOS, and serverless environments.
- * Prevents Linux/Vercel from concatenating Windows drive letters into invalid read-only paths (e.g. /var/task/frontend/D:/...).
+ * If there is no local disk like F, G, it automatically routes to C:\ with Agency Name + Screenshot or Downloads.
  */
-export function resolveSafeBackupPath(rawInputPath?: string): { resolvedPath: string; isServerless: boolean } {
+export function resolveSafeBackupPath(
+  rawInputPath?: string,
+  agencyName: string = 'Agency'
+): {
+  resolvedPath: string;
+  isServerless: boolean;
+  missingDisk: boolean;
+  diskLetter?: string;
+} {
   const isServerless = isServerlessEnvironment();
   const input = (rawInputPath || '').trim() || DEFAULT_BACKUP_DRIVE_PATH;
+  const agencyFolderName = getAgencyFolderName(agencyName);
 
-  // Check if input has a Windows drive pattern like "D:/" or "C:\"
-  const windowsDriveMatch = input.match(/^[a-zA-Z]:[/\\]?(.*)$/);
+  // Check if input has a Windows drive pattern like "F:/", "G:\", "C:\", etc.
+  const windowsDriveMatch = input.match(/^([a-zA-Z]):[/\\]?(.*)$/);
 
   if (isServerless) {
-    // In serverless / AWS Lambda / Vercel, the application root (/var/task) is strictly read-only.
-    // The only guaranteed writable directory is os.tmpdir() (e.g. /tmp).
-    const relativePart = windowsDriveMatch ? windowsDriveMatch[1] : input.replace(/^[/\\]+/, '');
-    const cleanRelative = relativePart ? path.normalize(relativePart).replace(/^(\.\.[/\\])+/, '') : 'backups/screenshots';
+    const relativePart = windowsDriveMatch ? windowsDriveMatch[2] : input.replace(/^[/\\]+/, '');
+    const cleanRelative = relativePart ? path.normalize(relativePart).replace(/^(\.\.[/\\])+/, '') : agencyFolderName;
     const target = path.join(os.tmpdir(), cleanRelative);
-    return { resolvedPath: target, isServerless: true };
+    return { resolvedPath: target, isServerless: true, missingDisk: false };
   }
 
   if (process.platform === 'win32') {
-    // On Windows, path.resolve handles drive letters (e.g. "D:/el/backups/screenshots/summafolder")
-    return { resolvedPath: path.resolve(input), isServerless: false };
+    // Check if the drive is a missing local disk like F, G
+    if (windowsDriveMatch) {
+      const driveLetter = windowsDriveMatch[1].toUpperCase();
+      const driveRoot = `${driveLetter}:\\`;
+      if (!fs.existsSync(driveRoot)) {
+        // Disk like F, G does not exist on this machine!
+        // Requirement: if there is no local disk like F,G store inside C with Agency Name + Screenshot in this name or in Downloads.
+        const fallback = getFallbackStoragePath(agencyFolderName);
+        return {
+          resolvedPath: fallback,
+          isServerless: false,
+          missingDisk: true,
+          diskLetter: driveLetter,
+        };
+      }
+    }
+    return { resolvedPath: path.resolve(input), isServerless: false, missingDisk: false };
   }
 
   // On POSIX (Linux/macOS) non-serverless:
   if (windowsDriveMatch) {
-    // Strip drive letter so it does not result in /path/D:...
-    const relativePart = windowsDriveMatch[1].replace(/^[/\\]+/, '');
-    const cleanRelative = relativePart ? path.normalize(relativePart).replace(/^(\.\.[/\\])+/, '') : 'backups/screenshots';
-    return { resolvedPath: path.resolve(process.cwd(), cleanRelative), isServerless: false };
+    const relativePart = windowsDriveMatch[2].replace(/^[/\\]+/, '');
+    const cleanRelative = relativePart ? path.normalize(relativePart).replace(/^(\.\.[/\\])+/, '') : agencyFolderName;
+    return { resolvedPath: path.resolve(process.cwd(), cleanRelative), isServerless: false, missingDisk: false };
   }
 
-  return { resolvedPath: path.resolve(input), isServerless: false };
+  return { resolvedPath: path.resolve(input), isServerless: false, missingDisk: false };
 }
 
 /**
- * Ensures a directory exists; creates the folder recursively if it does not exist.
- * If the target path cannot be created (e.g. read-only filesystem, invalid drive, permissions),
- * safely falls back to a guaranteed writable directory in os.tmpdir().
+ * Checks every time whether there is a directory. If there, returns it; if not, creates one recursively.
+ * If local disk like F, G does not exist or target is unwritable, safely falls back to C:\<Agency Name> Screenshot or Downloads.
  */
-export function ensureDirectory(dirPath: string): { actualPath: string; fallbackUsed: boolean } {
+export function ensureDirectory(
+  dirPath: string,
+  agencyName: string = 'Agency'
+): { actualPath: string; fallbackUsed: boolean; reason?: string } {
+  const agencyFolderName = getAgencyFolderName(agencyName);
+
+  // Check if disk exists on Windows (e.g. F:, G:)
+  if (process.platform === 'win32' && !isLocalDiskAvailable(dirPath)) {
+    const match = dirPath.match(/^([a-zA-Z]):/);
+    const missingLetter = match ? match[1].toUpperCase() : 'requested';
+    const fallbackDir = getFallbackStoragePath(agencyFolderName);
+    return {
+      actualPath: fallbackDir,
+      fallbackUsed: true,
+      reason: `Local disk ${missingLetter}: does not exist. Stored inside ${fallbackDir}`,
+    };
+  }
+
   try {
+    // Check every time whether there is a directory; if not, create one
     if (!fs.existsSync(dirPath)) {
       fs.mkdirSync(dirPath, { recursive: true });
     }
+    // Verify writable
+    fs.accessSync(dirPath, fs.constants.W_OK);
     return { actualPath: dirPath, fallbackUsed: false };
   } catch (err: any) {
-    console.warn(`[ScreenshotBackup] Failed to create folder at "${dirPath}": ${err?.message || err}. Falling back to writable temp directory.`);
+    console.warn(`[ScreenshotBackup] Failed to create or access "${dirPath}": ${err?.message || err}. Falling back.`);
+    const fallbackDir = getFallbackStoragePath(agencyFolderName);
     try {
-      const fallbackDir = path.join(os.tmpdir(), 'backups', 'screenshots', sanitizeFileSystemName(path.basename(dirPath) || 'general'));
       if (!fs.existsSync(fallbackDir)) {
         fs.mkdirSync(fallbackDir, { recursive: true });
       }
-      return { actualPath: fallbackDir, fallbackUsed: true };
+      return {
+        actualPath: fallbackDir,
+        fallbackUsed: true,
+        reason: `Directory "${dirPath}" could not be created or accessed (${err?.message || 'error'}). Stored inside ${fallbackDir}`,
+      };
     } catch (fallbackErr: any) {
-      console.error(`[ScreenshotBackup] Critical: Failed to create fallback directory in temp:`, fallbackErr);
-      throw new Error(`Unable to create backup directory "${dirPath}" or temporary storage: ${fallbackErr?.message || err?.message}`);
+      console.error(`[ScreenshotBackup] Critical: Failed to create fallback directory:`, fallbackErr);
+      const tempDir = path.join(os.tmpdir(), agencyFolderName);
+      if (!fs.existsSync(tempDir)) {
+        fs.mkdirSync(tempDir, { recursive: true });
+      }
+      return {
+        actualPath: tempDir,
+        fallbackUsed: true,
+        reason: `Fallback to temporary storage ${tempDir}`,
+      };
+    }
+  }
+}
+
+/**
+ * Safely writes a file, checking every time whether the parent directory exists.
+ * If there is a directory, saves it; if not, creates one recursively and saves it.
+ * Completely eliminates "ENOENT: no such file or directory" errors.
+ */
+export function safeWriteFile(
+  filePath: string,
+  data: Buffer | string,
+  agencyName: string = 'Agency'
+): string {
+  const dir = path.dirname(filePath);
+  const fileName = path.basename(filePath);
+
+  // Check every time whether there is a directory; if not, create one
+  if (!fs.existsSync(dir)) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch (mkdirErr: any) {
+      console.warn(`[ScreenshotBackup] Initial mkdir failed at "${dir}":`, mkdirErr?.message || mkdirErr);
+    }
+  }
+
+  try {
+    fs.writeFileSync(filePath, data);
+    return filePath;
+  } catch (err: any) {
+    console.warn(`[ScreenshotBackup] Write error at "${filePath}": ${err?.message || err}. Re-checking directory...`);
+
+    // If local disk like F, G is missing on Windows
+    if (process.platform === 'win32' && !isLocalDiskAvailable(dir)) {
+      const agencyFolderName = getAgencyFolderName(agencyName);
+      const fallbackDir = getFallbackStoragePath(agencyFolderName);
+      const fallbackPath = path.join(fallbackDir, fileName);
+      if (!fs.existsSync(fallbackDir)) {
+        fs.mkdirSync(fallbackDir, { recursive: true });
+      }
+      fs.writeFileSync(fallbackPath, data);
+      return fallbackPath;
+    }
+
+    // If ENOENT occurred, force-create directory recursively and retry
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.writeFileSync(filePath, data);
+      return filePath;
+    } catch (retryErr: any) {
+      // Final fallback to C:\<Agency Name> Screenshot or Downloads
+      const agencyFolderName = getAgencyFolderName(agencyName);
+      const fallbackDir = getFallbackStoragePath(agencyFolderName);
+      const fallbackPath = path.join(fallbackDir, fileName);
+      if (!fs.existsSync(fallbackDir)) {
+        fs.mkdirSync(fallbackDir, { recursive: true });
+      }
+      fs.writeFileSync(fallbackPath, data);
+      return fallbackPath;
     }
   }
 }
@@ -129,7 +359,7 @@ export function decodeImageToBuffer(imageUrl: string): { buffer: Buffer; extensi
     return { buffer: Buffer.alloc(0), extension: 'jpg' };
   }
 
-  const match = imageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/s);
+  const match = imageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,([\s\S]+)$/);
   if (match) {
     const sub = match[1].toLowerCase();
     const ext = sub.includes('svg') ? 'svg' : (sub === 'jpeg' || sub === 'jpg' ? 'jpg' : (sub === 'png' ? 'png' : (sub === 'webp' ? 'webp' : 'jpg')));
@@ -200,11 +430,12 @@ export async function getScreenshotBackupConfig(): Promise<{
  */
 export async function backupScreenshotsToDrive(options: BackupOptions): Promise<BackupResult> {
   const config = await getScreenshotBackupConfig();
+  const agencyName = await getAgencyName(options.userId);
   const rawDestPath = (options.destinationPath || config.backupDrivePath || DEFAULT_BACKUP_DRIVE_PATH).trim();
-  const { resolvedPath, isServerless } = resolveSafeBackupPath(rawDestPath);
+  const { resolvedPath, isServerless, missingDisk, diskLetter } = resolveSafeBackupPath(rawDestPath, agencyName);
 
-  // Ensure root destination folder exists (automatically creates one if it does not exist)
-  const { actualPath: destinationPath, fallbackUsed } = ensureDirectory(resolvedPath);
+  // Ensure root destination folder exists: checks every time whether there is a directory; if not creates one
+  const { actualPath: destinationPath, fallbackUsed, reason } = ensureDirectory(resolvedPath, agencyName);
 
   // Build where clause
   const andConditions: any[] = [
@@ -295,7 +526,7 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
     const projectFolderPath = path.join(/*turbopackIgnore: true*/ destinationPath, safeProjectFolderName);
     const targetDateFolderPath = path.join(/*turbopackIgnore: true*/ projectFolderPath, dateFolderName);
 
-    // Ensure subdirectories exist for each project & date
+    // Check every time whether there is a directory; if there save it, if not create one and save it
     if (!fs.existsSync(targetDateFolderPath)) {
       try {
         fs.mkdirSync(targetDateFolderPath, { recursive: true });
@@ -312,13 +543,14 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
     const fileName = `${safeEmpName}_${timeStr}_${shortId}.${extension}`;
     const filePath = path.join(/*turbopackIgnore: true*/ targetDateFolderPath, fileName);
 
-    fs.writeFileSync(filePath, buffer);
+    // Safe write: checks directory existence every time, creates if missing, prevents any ENOENT error
+    const savedFilePath = safeWriteFile(filePath, buffer, agencyName);
     totalBytes += buffer.length;
 
     const fileMeta = {
       id: s.id,
       fileName,
-      filePath,
+      filePath: savedFilePath,
       projectName,
       employeeName: s.user.name,
       employeeId: s.user.email || s.user.id,
@@ -362,7 +594,7 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
         files: Array.from(mergedFilesMap.values()),
       };
 
-      fs.writeFileSync(manifestPath, JSON.stringify(updatedManifest, null, 2), 'utf8');
+      safeWriteFile(manifestPath, JSON.stringify(updatedManifest, null, 2), agencyName);
     } catch (err) {
       console.warn(`[ScreenshotBackup] Could not write manifest for ${projectFolder}:`, err);
     }
@@ -381,7 +613,7 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
       totalBytes,
       projects: Array.from(projectFoldersSet),
     };
-    fs.writeFileSync(indexPath, JSON.stringify(indexData, null, 2), 'utf8');
+    safeWriteFile(indexPath, JSON.stringify(indexData, null, 2), agencyName);
   } catch {}
 
   // Log audit event if user is provided
@@ -403,11 +635,14 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
     } catch {}
   }
 
-  const envNotice = isServerless
-    ? ' (Serverless cloud storage: to download directly to your local PC, use "Download ZIP")'
-    : fallbackUsed
-    ? ` (Folder redirected to writable location: ${destinationPath})`
-    : '';
+  let note = '';
+  if (isServerless) {
+    note = ' (Serverless cloud storage: to download directly to your local PC, use "Download ZIP")';
+  } else if (missingDisk) {
+    note = ` (Local disk ${diskLetter}: was not found; saved inside ${destinationPath})`;
+  } else if (fallbackUsed) {
+    note = ` (Directory redirected: ${reason || destinationPath})`;
+  }
 
   return {
     success: true,
@@ -416,7 +651,7 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
     destinationPath,
     projectFolders: Array.from(projectFoldersSet),
     files: backedUpFiles,
-    message: `Successfully backed up ${backedUpFiles.length} screenshot(s) across ${projectFoldersSet.size} project(s) into Drive: ${destinationPath}${envNotice}`,
+    message: `Successfully backed up ${backedUpFiles.length} screenshot(s) across ${projectFoldersSet.size} project(s) into: ${destinationPath}${note}`,
     isServerless,
     fallbackUsed,
   };

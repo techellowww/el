@@ -370,7 +370,7 @@ export default function ScreenshotModulePage() {
         let base64Payload = item.imageUrl;
         let isBase64 = true;
 
-        const dataUriMatch = item.imageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/s);
+        const dataUriMatch = item.imageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,([\s\S]+)$/);
         if (dataUriMatch) {
           const subType = dataUriMatch[1].toLowerCase();
           if (subType.includes('svg')) ext = 'svg';
@@ -1448,11 +1448,11 @@ export default function ScreenshotModulePage() {
                 value={targetDrivePath}
                 onChange={(e) => setTargetDrivePath(e.target.value)}
                 disabled={isBackingUp}
-                placeholder="D:/el/backups/screenshots or G:/My Drive/Screenshots"
+                placeholder="D:/el/backups/screenshots, C:/Agency Screenshot, or Downloads"
                 className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs text-text-primary font-mono focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               />
               <p className="text-[11px] text-text-secondary">
-                Screenshots, date subdirectories, and a full <code className="text-primary font-mono">manifest.json</code> audit log will be written to this path. If the folder does not exist, it is created automatically.
+                Screenshots, date subdirectories, and a full <code className="text-primary font-mono">manifest.json</code> audit log will be written to this path. If the directory does not exist, it is created automatically. If a local disk like F: or G: is not available, it automatically saves inside C: with your Agency Name + Screenshot or in Downloads.
               </p>
             </div>
 
