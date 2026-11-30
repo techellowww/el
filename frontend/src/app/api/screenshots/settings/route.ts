@@ -2,12 +2,18 @@ import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/server/auth';
 import { logAuditEvent } from '@/lib/server/audit';
 import { prisma } from '@/lib/prisma';
-import { DEFAULT_BACKUP_DRIVE_PATH } from '@/lib/server/screenshotBackupService';
+import {
+  DEFAULT_BACKUP_DRIVE_PATH,
+  getDefaultBackupDrivePath,
+  getAgencyName,
+} from '@/lib/server/screenshotBackupService';
 
-function parseBackupNotice(rawNotice?: string | null) {
+async function parseBackupNotice(rawNotice?: string | null, userId?: string) {
   const defaultNotice = 'Screenshots are periodically captured for activity verification during active project timers.';
   let autoBackupEnabled = true;
-  let backupDrivePath = DEFAULT_BACKUP_DRIVE_PATH;
+  const agencyName = await getAgencyName(userId);
+  const defaultDrivePath = getDefaultBackupDrivePath(agencyName);
+  let backupDrivePath = defaultDrivePath;
   let notice = defaultNotice;
 
   if (rawNotice && rawNotice.trim().startsWith('{')) {
@@ -16,8 +22,9 @@ function parseBackupNotice(rawNotice?: string | null) {
       if (typeof parsed.autoBackupEnabled === 'boolean') {
         autoBackupEnabled = parsed.autoBackupEnabled;
       }
-      if (parsed.backupDrivePath && typeof parsed.backupDrivePath === 'string') {
-        backupDrivePath = parsed.backupDrivePath;
+      if (parsed.backupDrivePath && typeof parsed.backupDrivePath === 'string' && parsed.backupDrivePath.trim()) {
+        const rawPath = parsed.backupDrivePath.trim();
+        backupDrivePath = (rawPath === 'D:/el/backups/screenshots') ? defaultDrivePath : rawPath;
       }
       if (parsed.notice && typeof parsed.notice === 'string') {
         notice = parsed.notice;
@@ -45,7 +52,7 @@ export async function GET(request?: Request) {
       where: { id: 'default-screenshot-setting' },
     });
 
-    const parsed = parseBackupNotice(rawSettings?.consentNotice);
+    const parsed = await parseBackupNotice(rawSettings?.consentNotice, user.id);
 
     const settings = {
       enabled: rawSettings?.enabled ?? false,
@@ -87,7 +94,11 @@ export async function PUT(request: Request) {
 
     const parsedInterval = Math.max(1, parseInt(intervalMinutes, 10) || 60);
     const parsedRetention = Math.max(1, parseInt(retentionDays, 10) || 30);
-    const resolvedDrivePath = (backupDrivePath || DEFAULT_BACKUP_DRIVE_PATH).trim();
+    const agencyName = await getAgencyName(user.id);
+    const defaultDrivePath = getDefaultBackupDrivePath(agencyName);
+    const resolvedDrivePath = (backupDrivePath && typeof backupDrivePath === 'string' && backupDrivePath.trim() !== 'D:/el/backups/screenshots')
+      ? backupDrivePath.trim()
+      : defaultDrivePath;
 
     const encodedConsent = JSON.stringify({
       notice: consentNotice || 'Screenshots are periodically captured for activity verification during active project timers.',

@@ -206,6 +206,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         const schedule = data.schedule || get().schedule || null;
         const screenshotSetting = data.screenshotSetting || null;
         if (data.activeTimer) {
+          if (typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem(`el_timer_prompted_${data.activeTimer.id}`, 'true');
+              sessionStorage.setItem(`el_screenshare_recovered_${data.activeTimer.id}`, 'true');
+            } catch {}
+          }
           const startMs = new Date(data.activeTimer.startedAt).getTime();
           const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
           const isTimerOvertime = Boolean(
@@ -285,6 +291,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         try {
           localStorage.setItem('el_active_timer_device_id', deviceId);
           localStorage.setItem('el_last_activity_time', String(Date.now()));
+          sessionStorage.setItem(`el_timer_prompted_${timer.id}`, 'true');
         } catch {}
       }
 
@@ -318,9 +325,17 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   },
 
   stopTimer: async (notes?: string, stoppedAt?: string | Date) => {
+    const currentActiveTimer = get().activeTimer;
     if (typeof window !== 'undefined') {
       try {
         stopScreenStream();
+        if (currentActiveTimer?.id) {
+          sessionStorage.removeItem(`el_timer_prompted_${currentActiveTimer.id}`);
+          sessionStorage.removeItem(`el_screenshare_recovered_${currentActiveTimer.id}`);
+          sessionStorage.removeItem(`el_screenshot_milestone_${currentActiveTimer.id}`);
+          sessionStorage.removeItem(`el_screenshare_active_${currentActiveTimer.id}`);
+          sessionStorage.removeItem(`el_screenshare_dismissed_${currentActiveTimer.id}`);
+        }
       } catch {}
     }
     set({ isLoading: true, error: null });

@@ -3,6 +3,8 @@ import { getAuthUser } from '@/lib/server/auth';
 import {
   backupScreenshotsToDrive,
   getScreenshotBackupConfig,
+  getDefaultBackupDrivePath,
+  getAgencyName,
   DEFAULT_BACKUP_DRIVE_PATH,
 } from '@/lib/server/screenshotBackupService';
 
@@ -16,11 +18,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }
 
-    const config = await getScreenshotBackupConfig();
+    const agencyName = await getAgencyName(user.id);
+    const defaultDrivePath = getDefaultBackupDrivePath(agencyName);
+    const config = await getScreenshotBackupConfig(user.id);
     return NextResponse.json({
       config: {
         autoBackupEnabled: config.autoBackupEnabled,
-        backupDrivePath: config.backupDrivePath || DEFAULT_BACKUP_DRIVE_PATH,
+        backupDrivePath: config.backupDrivePath || defaultDrivePath,
         retentionDays: config.retentionDays,
       },
     });

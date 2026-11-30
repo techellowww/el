@@ -69,14 +69,16 @@ export default function ScreenshotModulePage() {
   // 5.4 Retention Period (Default 1 month / 30 days)
   const [retentionDays, setRetentionDays] = useState(30);
 
-  // Automated Drive Backup Settings
+  // Automated Drive Backup Settings (defaults to C drive with Agency Name + screenshot as folder name)
+  const agencyName = useAuthStore((s) => s.agencyBranding?.name) || 'Agency';
+  const defaultAgencyDrivePath = `C:/${agencyName.trim()} screenshot`;
   const [autoBackupEnabled, setAutoBackupEnabled] = useState(true);
-  const [backupDrivePath, setBackupDrivePath] = useState('D:/el/backups/screenshots');
+  const [backupDrivePath, setBackupDrivePath] = useState(defaultAgencyDrivePath);
 
   // Backup Modal & Processing states
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
-  const [targetDrivePath, setTargetDrivePath] = useState('D:/el/backups/screenshots');
+  const [targetDrivePath, setTargetDrivePath] = useState(defaultAgencyDrivePath);
   const [backupScope, setBackupScope] = useState<'selected' | 'project'>('selected');
 
   // 5.3 Screenshot History & Filters (Defaults to current date)
@@ -115,6 +117,14 @@ export default function ScreenshotModulePage() {
     }
   }, [filterUserId, filterProjectId, filterStartDate, filterEndDate, isAdmin]);
 
+  useEffect(() => {
+    if (agencyName && (!backupDrivePath || backupDrivePath === 'D:/el/backups/screenshots' || backupDrivePath === 'C:/Agency screenshot')) {
+      const updatedDefault = `C:/${agencyName.trim()} screenshot`;
+      setBackupDrivePath(updatedDefault);
+      setTargetDrivePath(updatedDefault);
+    }
+  }, [agencyName]);
+
   const loadSettings = async (forceRefresh = false) => {
     try {
       const data = await cachedFetch<{ settings?: any }>('/api/screenshots/settings', { forceRefresh });
@@ -125,9 +135,12 @@ export default function ScreenshotModulePage() {
         if (typeof data.settings.autoBackupEnabled === 'boolean') {
           setAutoBackupEnabled(data.settings.autoBackupEnabled);
         }
-        if (data.settings.backupDrivePath) {
+        if (data.settings.backupDrivePath && data.settings.backupDrivePath !== 'D:/el/backups/screenshots') {
           setBackupDrivePath(data.settings.backupDrivePath);
           setTargetDrivePath(data.settings.backupDrivePath);
+        } else {
+          setBackupDrivePath(defaultAgencyDrivePath);
+          setTargetDrivePath(defaultAgencyDrivePath);
         }
       }
     } catch (err) {
@@ -255,7 +268,7 @@ export default function ScreenshotModulePage() {
 
   const handleOpenBackupModal = (scope: 'selected' | 'project') => {
     setBackupScope(scope);
-    setTargetDrivePath(backupDrivePath || 'D:/el/backups/screenshots');
+    setTargetDrivePath(backupDrivePath || defaultAgencyDrivePath);
     setBackupModalOpen(true);
   };
 
@@ -974,7 +987,7 @@ export default function ScreenshotModulePage() {
                   value={backupDrivePath}
                   onChange={(e) => setBackupDrivePath(e.target.value)}
                   disabled={!isAdmin || isSaving}
-                  placeholder="D:/el/backups/screenshots"
+                  placeholder={defaultAgencyDrivePath}
                   className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs sm:text-sm text-text-primary font-mono focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary truncate"
                   title={backupDrivePath}
                 />
@@ -1448,11 +1461,11 @@ export default function ScreenshotModulePage() {
                 value={targetDrivePath}
                 onChange={(e) => setTargetDrivePath(e.target.value)}
                 disabled={isBackingUp}
-                placeholder="D:/el/backups/screenshots, C:/Agency Screenshot, or Downloads"
+                placeholder={`${defaultAgencyDrivePath}, D:/Screenshots, or E:/Backups`}
                 className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs text-text-primary font-mono focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               />
               <p className="text-[11px] text-text-secondary">
-                Screenshots, date subdirectories, and a full <code className="text-primary font-mono">manifest.json</code> audit log will be written to this path. If the directory does not exist, it is created automatically. If a local disk like F: or G: is not available, it automatically saves inside C: with your Agency Name + Screenshot or in Downloads.
+                Screenshots, date subdirectories, and a full <code className="text-primary font-mono">manifest.json</code> audit log will be written to this path. If the directory does not exist, it is created automatically. If a local disk does not exist, it automatically saves inside C: with your Agency Name + screenshot as folder name.
               </p>
             </div>
 

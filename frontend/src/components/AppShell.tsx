@@ -166,9 +166,19 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   const lastCapturedIndexRef = useRef<number>(-1);
   // Track previous active timer ID to detect a new timer start
   const prevTimerIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!activeTimer) {
+      setIsBannerDismissed(false);
+      return;
+    }
+    const dismissed = typeof window !== 'undefined' && sessionStorage.getItem(`el_screenshare_dismissed_${activeTimer.id}`) === 'true';
+    setIsBannerDismissed(dismissed);
+  }, [activeTimer?.id]);
 
   const lastHeartbeatRef = useRef<number>(0);
 
@@ -221,6 +231,22 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Prevent accidental page refresh / navigation from terminating active screen sharing session
+  useEffect(() => {
+    if (!activeTimer || !isScreenSharing) return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [activeTimer?.id, isScreenSharing]);
+
   // Auto-prompt for screen share when screenshot capture is enabled and a new timer session starts
   useEffect(() => {
     if (!activeTimer || !user || !screenshotSetting?.enabled) {
@@ -228,15 +254,31 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       if (!activeTimer && prevTimerIdRef.current) {
         stopScreenStream();
         setIsScreenSharing(false);
+        try {
+          sessionStorage.removeItem(`el_timer_prompted_${prevTimerIdRef.current}`);
+          sessionStorage.removeItem(`el_screenshare_recovered_${prevTimerIdRef.current}`);
+          sessionStorage.removeItem(`el_screenshot_milestone_${prevTimerIdRef.current}`);
+          sessionStorage.removeItem(`el_screenshare_active_${prevTimerIdRef.current}`);
+          sessionStorage.removeItem(`el_screenshare_dismissed_${prevTimerIdRef.current}`);
+        } catch { }
         prevTimerIdRef.current = null;
         lastCapturedIndexRef.current = -1;
       }
       return;
     }
 
-    // Only auto-prompt once per new timer session
-    if (prevTimerIdRef.current === activeTimer.id) return;
+    const promptStorageKey = `el_timer_prompted_${activeTimer.id}`;
+    const alreadyPrompted = typeof window !== 'undefined' && sessionStorage.getItem(promptStorageKey) === 'true';
+
+    // Only auto-prompt once per new timer session (never auto-prompt on page refresh / reload)
+    if (prevTimerIdRef.current === activeTimer.id || alreadyPrompted) {
+      prevTimerIdRef.current = activeTimer.id;
+      return;
+    }
     prevTimerIdRef.current = activeTimer.id;
+    try {
+      sessionStorage.setItem(promptStorageKey, 'true');
+    } catch { }
     lastCapturedIndexRef.current = -1;
 
     // Clear any milestone state from a previous session for this timer id
@@ -279,6 +321,12 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     const stream = await requestScreenStream();
     if (stream) {
       setIsScreenSharing(true);
+      setIsBannerDismissed(false);
+      try {
+        if (activeTimer) {
+          sessionStorage.removeItem(`el_screenshare_dismissed_${activeTimer.id}`);
+        }
+      } catch { }
       ensureVideoPlaying();
       if (user && activeTimer && screenshotSetting?.enabled) {
         const currentElapsed = useTimerStore.getState().elapsedSeconds;
@@ -1229,40 +1277,60 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
             {/* Workstation Screen Sharing Compliance Banner */}
             {activeTimer && screenshotSetting?.enabled && (
               !isScreenSharing ? (
-                <div
-                  id="screen-sharing-prompt-banner"
-                  data-testid="screen-sharing-prompt-banner"
-                  className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 shadow-sm animate-in fade-in"
-                >
-                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-warning border border-amber-300 flex items-center justify-center shrink-0">
-                        <Camera className="w-5 h-5 animate-pulse" />
+                (!isBannerDismissed && typeof window !== 'undefined' && sessionStorage.getItem(`el_screenshare_recovered_${activeTimer.id}`) !== 'true' && !sessionStorage.getItem(`el_screenshare_dismissed_${activeTimer.id}`)) ? (
+                  <div
+                    id="screen-sharing-prompt-banner"
+                    data-testid="screen-sharing-prompt-banner"
+                    className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 shadow-sm animate-in fade-in"
+                  >
+                    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-10 h-10 rounded-xl bg-amber-100 text-warning border border-amber-300 flex items-center justify-center shrink-0">
+                          <Camera className="w-5 h-5 animate-pulse" />
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-semibold text-amber-900 flex items-center gap-2">
+                            <span>Workstation Screen Verification Required</span>
+                            <span className="text-[10px] uppercase font-semibold tracking-wider px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
+                              Timer Active: {activeTimer.project.name}
+                            </span>
+                          </h4>
+                          <p className="text-xs text-amber-800/90 mt-0.5">
+                            Screen verification is active every {screenshotSetting.intervalMinutes || 15} minutes. Click below and select <strong>&quot;Entire Screen&quot;</strong> so your deliverable progress is verified.
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="text-sm font-semibold text-amber-900 flex items-center gap-2">
-                          <span>Workstation Screen Verification Required</span>
-                          <span className="text-[10px] uppercase font-semibold tracking-wider px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
-                            Timer Active: {activeTimer.project.name}
-                          </span>
-                        </h4>
-                        <p className="text-xs text-amber-800/90 mt-0.5">
-                          Screen verification is active every {screenshotSetting.intervalMinutes || 15} minutes. Click below and select <strong>&quot;Entire Screen&quot;</strong> so your deliverable progress is verified.
-                        </p>
+                      <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+                        <button
+                          type="button"
+                          id="btn-prompt-share-screen"
+                          data-testid="btn-prompt-share-screen"
+                          onClick={handlePromptShareScreen}
+                          className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white font-medium text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4" />
+                          <span>Share Entire Screen Now</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBannerDismissed(true);
+                            if (activeTimer) {
+                              try {
+                                sessionStorage.setItem(`el_screenshare_dismissed_${activeTimer.id}`, 'true');
+                              } catch { }
+                            }
+                          }}
+                          className="p-2 text-amber-700 hover:text-amber-900 hover:bg-amber-100 rounded-lg transition cursor-pointer"
+                          title="Dismiss banner"
+                          aria-label="Dismiss banner"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      id="btn-prompt-share-screen"
-                      data-testid="btn-prompt-share-screen"
-                      onClick={handlePromptShareScreen}
-                      className="w-full md:w-auto px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white font-medium text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer shrink-0"
-                    >
-                      <Camera className="w-4 h-4" />
-                      <span>Share Entire Screen Now</span>
-                    </button>
                   </div>
-                </div>
+                ) : null
               ) : (
                 <div
                   id="screen-sharing-active-banner"
