@@ -1,9 +1,10 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore, useTimerStore } from '@/lib/store';
+import { INACTIVITY_THRESHOLDS } from '@/constants';
 import { formatSecondsToTimer, getInitials } from '@/lib/utils';
 import { getClientDeviceId } from '@/lib/deviceId';
 import { prefetchApi } from '@/lib/apiCache';
@@ -29,6 +30,7 @@ import {
   Menu,
   X,
   Square,
+  AlertTriangle,
   Camera,
   Mail,
   History,
@@ -180,6 +182,19 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     setIsBannerDismissed(dismissed);
   }, [activeTimer?.id]);
 
+  // 10 to 15 min no mouse or keyboard activity - auto-stop active timer
+  const [showIdleWarning, setShowIdleWarning] = useState(false);
+  const showIdleWarningRef = useRef<boolean>(false);
+  useEffect(() => {
+    showIdleWarningRef.current = showIdleWarning;
+  }, [showIdleWarning]);
+
+  const [idleSecondsRemaining, setIdleSecondsRemaining] = useState<number>(300);
+  const [showIdleStoppedModal, setShowIdleStoppedModal] = useState(false);
+  const lastActivityTimeRef = useRef<number>(Date.now());
+  const idleWarningSoundPlayedRef = useRef<boolean>(false);
+  const isAutoStoppingRef = useRef<boolean>(false);
+  const lastAutoCutAttemptRef = useRef<number>(0);
   const lastHeartbeatRef = useRef<number>(0);
 
   // Keep screen sharing status in sync with active timer
@@ -500,24 +515,138 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     return () => clearInterval(syncInterval);
   }, [user, syncActiveTimer]);
 
-  // Periodic heartbeat to keep server session active while timer is running across all windows & apps
-  useEffect(() => {
-    if (!activeTimer) return;
-    const interval = setInterval(() => {
+  const playIdleChime = () => {
+    try {
+      if (typeof window === 'undefined') return;
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(659.25, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.6);
+    } catch { }
+  };
+
+  const getInactivityThresholds = () => {
+    if (typeof window === 'undefined') {
+      return { warnMs: INACTIVITY_THRESHOLDS.warnMs, autoCutMs: INACTIVITY_THRESHOLDS.autoCutMs };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const customIdle = parseInt(params.get('idle') || params.get('idleSec') || '', 10);
+    if (!isNaN(customIdle) && customIdle > 0) {
+      return {
+        warnMs: customIdle * 1000,
+        autoCutMs: (customIdle + 30) * 1000,
+      };
+    }
+    const isTesting =
+      window.location.search.includes('testIdle') ||
+      localStorage.getItem('el_test_idle') === 'true' ||
+      localStorage.getItem('el_test_idle') === '1';
+
+    return {
+      warnMs: isTesting ? 10 * 1000 : INACTIVITY_THRESHOLDS.warnMs, // 10s in test mode, 10 min in normal mode
+      autoCutMs: isTesting ? 15 * 1000 : INACTIVITY_THRESHOLDS.autoCutMs, // 15s in test mode, 15 min in normal mode
+    };
+  };
+
+  const handleKeepTimerRunning = () => {
+    const now = Date.now();
+    lastActivityTimeRef.current = now;
+    lastAutoCutAttemptRef.current = 0;
+    try {
+      localStorage.setItem('el_last_activity_time', String(now));
+    } catch { }
+    idleWarningSoundPlayedRef.current = false;
+    showIdleWarningRef.current = false;
+    setShowIdleWarning(false);
+
+    if (isScreenStreamActive()) {
+      setIsScreenSharing(true);
+      ensureVideoPlaying();
+    }
+
+    if (now - lastHeartbeatRef.current > 60000 && activeTimer) {
+      lastHeartbeatRef.current = now;
       fetch('/api/time', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'HEARTBEAT' }),
       }).catch(() => {});
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [activeTimer?.id]);
+    }
+  };
 
-  // Track user activity to maintain screen sharing and touch activity timestamps
+  const performAutoCut = useCallback(async () => {
+    const currentTimer = useTimerStore.getState().activeTimer;
+    if (isAutoStoppingRef.current || !currentTimer) return;
+
+    // Multi-System Protection: Only the host device where the timer is running is permitted to auto-cut
+    const myDeviceId = getClientDeviceId();
+    const isHostingDevice = !currentTimer.deviceId || currentTimer.deviceId === myDeviceId;
+    if (!isHostingDevice) {
+      showIdleWarningRef.current = false;
+      setShowIdleWarning(false);
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastAutoCutAttemptRef.current < 10000) {
+      return;
+    }
+    lastAutoCutAttemptRef.current = now;
+
+    isAutoStoppingRef.current = true;
+    showIdleWarningRef.current = false;
+    setShowIdleWarning(false);
+    idleWarningSoundPlayedRef.current = false;
+
+    const { autoCutMs } = getInactivityThresholds();
+    const effectiveCutoffTime = new Date(Math.min(now, lastActivityTimeRef.current + autoCutMs));
+
+    let ok = false;
+    try {
+      const autoCutNote = '[Auto-stopped: 15 minutes of inactivity - no keyboard or mouse movement]';
+      ok = await stopTimer(autoCutNote, effectiveCutoffTime);
+      if (ok) {
+        setShowIdleStoppedModal(true);
+      }
+    } catch (err) {
+      console.error('[InactivityAutoCut] Error executing stopTimer:', err);
+    } finally {
+      isAutoStoppingRef.current = false;
+      if (ok || !useTimerStore.getState().activeTimer) {
+        const doneAt = Date.now();
+        lastActivityTimeRef.current = doneAt;
+        try {
+          localStorage.setItem('el_last_activity_time', String(doneAt));
+        } catch { }
+      }
+    }
+  }, [stopTimer]);
+
+  // Track user mouse/keyboard activity to reset idle timer, maintain screen sharing, and send heartbeats
   useEffect(() => {
     let lastThrottled = 0;
     const handleUserActivity = () => {
+      if (isAutoStoppingRef.current) return;
       const now = Date.now();
+
+      if (showIdleWarningRef.current) {
+        showIdleWarningRef.current = false;
+        setShowIdleWarning(false);
+        idleWarningSoundPlayedRef.current = false;
+      }
+
+      lastActivityTimeRef.current = now;
+      lastAutoCutAttemptRef.current = 0;
+
       if (now - lastThrottled > 1000) {
         lastThrottled = now;
         try {
@@ -530,8 +659,8 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
           ensureVideoPlaying();
         }
 
-        // Periodically send activity heartbeat to backend
-        if (now - lastHeartbeatRef.current > 60000 && activeTimer) {
+        // Periodically send activity heartbeat to backend only when user is actively interacting
+        if (now - lastHeartbeatRef.current > 60000 && useTimerStore.getState().activeTimer) {
           lastHeartbeatRef.current = now;
           fetch('/api/time', {
             method: 'POST',
@@ -542,10 +671,139 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const events = ['mousemove', 'mousedown', 'keydown', 'keypress', 'wheel', 'scroll', 'touchstart', 'pointerdown'];
+    // Cross-tab synchronization: If user interacts with another tab or window, sync activity
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'el_last_activity_time' && e.newValue) {
+        const parsed = parseInt(e.newValue, 10);
+        if (!isNaN(parsed) && parsed > lastActivityTimeRef.current) {
+          lastActivityTimeRef.current = parsed;
+          lastAutoCutAttemptRef.current = 0;
+          if (showIdleWarningRef.current) {
+            showIdleWarningRef.current = false;
+            setShowIdleWarning(false);
+            idleWarningSoundPlayedRef.current = false;
+          }
+        }
+      }
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'keyup', 'keypress', 'wheel', 'scroll', 'touchstart', 'pointerdown'];
     events.forEach((ev) => window.addEventListener(ev, handleUserActivity, { passive: true }));
+    window.addEventListener('storage', handleStorageChange);
+
+    try {
+      const now = Date.now();
+      const startMs = activeTimer?.startTime ? new Date(activeTimer.startTime).getTime() : now;
+      const validStart = !isNaN(startMs) ? startMs : now;
+      const saved = localStorage.getItem('el_last_activity_time');
+      if (saved) {
+        const parsed = parseInt(saved, 10);
+        if (!isNaN(parsed) && parsed >= validStart && parsed <= now) {
+          lastActivityTimeRef.current = parsed;
+        } else {
+          lastActivityTimeRef.current = Math.max(validStart, now);
+          localStorage.setItem('el_last_activity_time', String(lastActivityTimeRef.current));
+        }
+      } else {
+        lastActivityTimeRef.current = Math.max(validStart, now);
+        localStorage.setItem('el_last_activity_time', String(lastActivityTimeRef.current));
+      }
+    } catch { }
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, handleUserActivity));
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, [activeTimer?.id, activeTimer?.startTime]);
+
+  // 10 to 15 min no mouse or keyboard activity - warn at 10m and auto-stop active timer at 15m
+  useEffect(() => {
+    if (!activeTimer?.id) {
+      setShowIdleWarning(false);
+      idleWarningSoundPlayedRef.current = false;
+      isAutoStoppingRef.current = false;
+      lastAutoCutAttemptRef.current = 0;
+      return;
+    }
+
+    const checkInactivity = () => {
+      const currentTimer = useTimerStore.getState().activeTimer;
+      if (!currentTimer || isAutoStoppingRef.current) return;
+
+      // Multi-System / Multi-Device Protection:
+      // If the timer was started on another system or device, THIS system is an observer.
+      // It MUST NOT show the idle warning modal and MUST NOT auto-cut the timer.
+      const myDeviceId = getClientDeviceId();
+      const isHostingDevice = !currentTimer.deviceId || currentTimer.deviceId === myDeviceId;
+      if (!isHostingDevice) {
+        if (showIdleWarningRef.current) {
+          showIdleWarningRef.current = false;
+          setShowIdleWarning(false);
+          idleWarningSoundPlayedRef.current = false;
+        }
+        return;
+      }
+
+      const now = Date.now();
+      const startMs = new Date(currentTimer.startTime).getTime();
+      const validStart = !isNaN(startMs) ? startMs : now;
+      const elapsedMs = Math.max(0, now - validStart);
+
+      const { warnMs, autoCutMs } = getInactivityThresholds();
+
+      // An active timer cannot be inactive longer than its total elapsed running time
+      if (elapsedMs < warnMs) {
+        if (showIdleWarningRef.current) {
+          showIdleWarningRef.current = false;
+          setShowIdleWarning(false);
+        }
+        idleWarningSoundPlayedRef.current = false;
+        return;
+      }
+
+      // Sync latest timestamp from localStorage in case another tab recorded activity
+      try {
+        const saved = localStorage.getItem('el_last_activity_time');
+        if (saved) {
+          const parsed = parseInt(saved, 10);
+          if (!isNaN(parsed) && parsed > lastActivityTimeRef.current && parsed <= now) {
+            lastActivityTimeRef.current = parsed;
+          }
+        }
+      } catch { }
+
+      if (lastActivityTimeRef.current < validStart) {
+        lastActivityTimeRef.current = validStart;
+      }
+
+      const idleMs = Math.min(now - lastActivityTimeRef.current, elapsedMs);
+
+      if (idleMs >= autoCutMs) {
+        performAutoCut();
+      } else if (idleMs >= warnMs) {
+        const remaining = Math.max(0, Math.ceil((autoCutMs - idleMs) / 1000));
+        setIdleSecondsRemaining(remaining);
+        if (!idleWarningSoundPlayedRef.current) {
+          playIdleChime();
+          idleWarningSoundPlayedRef.current = true;
+        }
+        if (!showIdleWarningRef.current) {
+          showIdleWarningRef.current = true;
+          setShowIdleWarning(true);
+        }
+      } else {
+        if (showIdleWarningRef.current) {
+          showIdleWarningRef.current = false;
+          setShowIdleWarning(false);
+        }
+        idleWarningSoundPlayedRef.current = false;
+      }
+    };
+
+    const interval = setInterval(checkInactivity, 1000);
 
     const onWakeOrFocus = () => {
+      checkInactivity();
       if (isScreenStreamActive()) {
         setIsScreenSharing(true);
         ensureVideoPlaying();
@@ -555,11 +813,11 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     window.addEventListener('focus', onWakeOrFocus);
 
     return () => {
-      events.forEach((ev) => window.removeEventListener(ev, handleUserActivity));
+      clearInterval(interval);
       window.removeEventListener('visibilitychange', onWakeOrFocus);
       window.removeEventListener('focus', onWakeOrFocus);
     };
-  }, [activeTimer?.id]);
+  }, [activeTimer?.id, performAutoCut]);
 
   useEffect(() => {
     setCurrentDateStr(
@@ -1361,6 +1619,104 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
 
       {/* Floating Chat Quick Action Button */}
       <FloatingChatButton />
+
+      {/* 10-15 Min Inactivity Warning Modal */}
+      {showIdleWarning && activeTimer && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl border border-amber-200 max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 animate-bounce" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-text-primary">
+                  Inactivity Detected (No Movement)
+                </h3>
+                <p className="text-xs text-text-secondary mt-1">
+                  No keyboard or mouse movement has been detected for <strong>10 minutes</strong> while your timer is running on <strong>{activeTimer.project.name}</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-center">
+              <span className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider block mb-1">
+                Timer Auto-Cut Countdown
+              </span>
+              <div className="font-mono text-2xl font-black text-amber-700 tracking-wider">
+                {Math.floor(idleSecondsRemaining / 60)}:
+                {String(idleSecondsRemaining % 60).padStart(2, '0')}
+              </div>
+              <p className="text-[11px] text-amber-700 mt-1">
+                Timer will automatically stop at 15 minutes of inactivity.
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-500 text-center">
+              Moving your mouse, pressing any key, or clicking below will keep your timer running.
+            </p>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                id="btn-keep-timer-running"
+                data-testid="btn-keep-timer-running"
+                onClick={handleKeepTimerRunning}
+                className="w-full py-2.5 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+              >
+                <span>I&apos;m Still Working (Keep Running)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inactivity Auto-Stop Notification Modal */}
+      {showIdleStoppedModal && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowIdleStoppedModal(false);
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-red-200 max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-red-100 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-text-primary">
+                  Timer Automatically Stopped
+                </h3>
+                <p className="text-xs text-text-secondary mt-1">
+                  Your timer was automatically stopped because no keyboard or mouse activity was detected for <strong>15 minutes</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-border text-xs text-text-secondary">
+              The session has been saved with note:
+              <span className="font-mono text-slate-700 block mt-1 bg-white p-2 rounded border border-border">
+                [Auto-stopped: 15 minutes of inactivity - no keyboard or mouse movement]
+              </span>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                id="btn-dismiss-idle-stopped"
+                data-testid="btn-dismiss-idle-stopped"
+                onClick={() => setShowIdleStoppedModal(false)}
+                className="w-full sm:w-auto px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition cursor-pointer"
+              >
+                Acknowledge
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Slack-style Edit Profile Modal */}
       <EditProfileModal
