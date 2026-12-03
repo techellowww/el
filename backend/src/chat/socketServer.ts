@@ -3,15 +3,10 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { prisma } from '../lib/prisma';
 import { getChannelStats } from '../lib/chatStats';
 import jwt from 'jsonwebtoken';
+import { requireJwtSecret } from '../lib/jwtSecret';
 
-/** JWT secret shared with the Next.js app. There is deliberately no fallback value. */
-function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET is not configured');
-  }
-  return secret;
-}
+/** JWT secret shared with the Next.js app (JWT_SECRET, else derived from the database URL; never a fixed value). */
+const getJwtSecret = requireJwtSecret;
 
 const GENERAL_CLIENT_COMPANY = '__INTERNAL_GENERAL_TEAM__';
 const HISTORY_LIMIT = 100;

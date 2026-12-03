@@ -2,15 +2,31 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
 /**
- * Resolve the JWT signing secret from the environment.
+ * Resolve the JWT signing secret.
+ *  1. JWT_SECRET, when it is set (recommended; required when a separate chat server uses a different database URL).
+ *  2. Otherwise a secret derived from the database connection string with HMAC-SHA256. That string is already a
+ *     private deployment setting, and anyone who has it controls the database anyway, so this reveals nothing new.
+ *     Changing the database password changes this secret and signs everyone out once.
  * There is intentionally no hardcoded fallback: a known default secret would let anyone forge admin sessions.
  */
 export function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || !secret.trim()) {
-    throw new Error("JWT_SECRET is not configured. Set it in the environment (it must match the chat server's JWT_SECRET).");
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret) return secret;
+  const databaseUrl = resolveDatabaseUrl();
+  if (databaseUrl) {
+    return crypto.createHmac("sha256", databaseUrl).update("clienthub-session-signing-v1").digest("hex");
   }
-  return secret;
+  throw new Error("JWT_SECRET is not configured. Set it in the environment (it must match the chat server's JWT_SECRET).");
+}
+
+/** Same order as the Prisma client setup in lib/db.ts. */
+function resolveDatabaseUrl(): string | null {
+  const url =
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.VERCEL_POSTGRES_PRISMA_URL ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL;
+  return url && url.trim() ? url.trim() : null;
 }
 
 export interface SessionPayload {

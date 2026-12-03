@@ -2,8 +2,10 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from './prisma';
+import { resolveJwtSecret } from './jwtSecret';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'el_app_super_secure_jwt_secret_key_2026_xyz_production_ready';
+// No hardcoded fallback: a known default secret would let anyone forge sessions.
+const JWT_SECRET = resolveJwtSecret() || '';
 
 export interface AuthUser {
   id: string;

@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import { prisma } from './lib/prisma';
 import { initChatSocketServer, broadcastChatMessage } from './chat/socketServer';
 import { initBackgroundScheduler } from './lib/cronScheduler';
+import { resolveJwtSecret } from './lib/jwtSecret';
 
 dotenv.config();
 
@@ -25,7 +26,7 @@ const isProduction = process.env.NODE_ENV === 'production';
 function getInternalApiSecret(): string | null {
   const explicit = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
   if (explicit && explicit.trim()) return explicit.trim();
-  const jwtSecret = process.env.JWT_SECRET;
+  const jwtSecret = resolveJwtSecret();
   if (!jwtSecret) return null;
   return crypto.createHmac('sha256', jwtSecret).update('el-internal-api-v1').digest('hex');
 }

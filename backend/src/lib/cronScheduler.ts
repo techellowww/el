@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import crypto from 'crypto';
 import { cleanupOldScreenshots } from './screenshotGenerator';
+import { resolveJwtSecret } from './jwtSecret';
 
 let isSchedulerInitialized = false;
 
@@ -11,7 +12,7 @@ let isSchedulerInitialized = false;
 function getInternalApiSecret(): string | null {
   const explicit = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
   if (explicit && explicit.trim()) return explicit.trim();
-  const jwtSecret = process.env.JWT_SECRET;
+  const jwtSecret = resolveJwtSecret();
   if (!jwtSecret) return null;
   return crypto.createHmac('sha256', jwtSecret).update('el-internal-api-v1').digest('hex');
 }
