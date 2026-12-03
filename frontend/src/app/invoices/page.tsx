@@ -18,6 +18,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/MiniModal";
+import { invoiceDueInfo } from "@/lib/invoiceDue";
 
 interface InvoiceItem {
   description: string;
@@ -307,11 +308,34 @@ export default function InvoicesPage() {
     }
   };
 
-  const copyPublicLink = (tokenHash: string, id: string) => {
-    const url = `${window.location.origin}/invoice/${tokenHash}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2500);
+  // Only a hash of each client link is stored, so the original link cannot be shown again.
+  // Copying issues a NEW link; the link the client already has stops working.
+  const copyPublicLink = async (id: string) => {
+    if (
+      !window.confirm(
+        "Create a new client link and copy it?\n\nThe link the client already received will stop working, so send them the new one."
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/invoices/${id}/link`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        window.alert(data?.error || "Could not create a new client link.");
+        return;
+      }
+      const url = data.url.startsWith("http") ? data.url : `${window.location.origin}${data.url}`;
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        window.prompt("Copy the new client link:", url);
+      }
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2500);
+    } catch {
+      window.alert("Could not create a new client link. Check your connection and try again.");
+    }
   };
 
   const filteredInvoices = invoices.filter((inv) => {
@@ -544,6 +568,7 @@ export default function InvoicesPage() {
                     VOID: "bg-red-50 text-red-700 border-red-200",
                   };
                   const isSelected = selectedIds.includes(inv.id);
+                  const dueInfo = invoiceDueInfo(inv);
 
                   return (
                     <tr
@@ -573,14 +598,22 @@ export default function InvoicesPage() {
                       <td className="py-3.5 px-4">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                            statusColors[inv.status] || "bg-slate-100 text-slate-700 border-slate-300"
+                            dueInfo.overdue
+                              ? "bg-red-50 text-red-700 border-red-200"
+                              : statusColors[inv.status] || "bg-slate-100 text-slate-700 border-slate-300"
                           }`}
+                          title={dueInfo.overdue ? "Sent and unpaid past its due date" : undefined}
                         >
-                          {inv.status}
+                          {dueInfo.overdue ? "OVERDUE" : inv.status}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-text-secondary">
+                      <td className={`py-3.5 px-4 ${dueInfo.overdue ? "text-red-600 font-semibold" : "text-text-secondary"}`}>
                         {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "Upon Receipt"}
+                        {dueInfo.overdue && (
+                          <span className="block text-[10px]">
+                            {dueInfo.daysOverdue} day{dueInfo.daysOverdue === 1 ? "" : "s"} overdue
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                         {inv.status === "DRAFT" && (
@@ -619,18 +652,18 @@ export default function InvoicesPage() {
                         {inv.tokenHash && (
                           <>
                             <button
-                              onClick={() => copyPublicLink(inv.tokenHash, inv.id)}
+                              onClick={() => copyPublicLink(inv.id)}
                               className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition cursor-pointer"
-                              title="Copy Client Link"
+                              title="Create a new client link and copy it (the old link stops working)"
                             >
                               {copiedId === inv.id ? <Check className="w-3 h-3 inline text-green-600" /> : <Copy className="w-3 h-3 inline" />}
                             </button>
                             <a
-                              href={`/invoice/${inv.tokenHash}`}
+                              href={`/invoices/${inv.id}/preview`}
                               target="_blank"
                               rel="noreferrer"
                               className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition inline-flex items-center"
-                              title="Open Public Invoice"
+                              title="Preview what the client sees"
                             >
                               <ExternalLink className="w-3 h-3" />
                             </a>

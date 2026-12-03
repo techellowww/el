@@ -1,23 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/server/auth';
 import { prisma } from '@/lib/prisma';
-
-async function getOrCreateGeneralClient(accountId: string, email?: string) {
-  let genClient = await prisma.client.findFirst({
-    where: { accountId, company: '__INTERNAL_GENERAL_TEAM__' },
-  });
-  if (!genClient) {
-    genClient = await prisma.client.create({
-      data: {
-        accountId,
-        name: 'General Agency Team',
-        email: email || 'general-team@agency.local',
-        company: '__INTERNAL_GENERAL_TEAM__',
-      },
-    });
-  }
-  return genClient;
-}
+import { getChannelStats, getOrCreateGeneralClient } from '@/lib/server/chatStats';
 
 // GET /api/chat/conversations -> Returns list of conversations accessible to the user with unread counts & last messages
 export async function GET(request: Request) {
@@ -27,12 +11,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const generalClient = await getOrCreateGeneralClient(user.accountId, user.email);
-
     // Query accessible clients and projects for this tenant account
     const clientWhere: any = {
       accountId: user.accountId,
-      company: { not: '__INTERNAL_GENERAL_TEAM__' },
+      OR: [{ company: null }, { company: { not: '__INTERNAL_GENERAL_TEAM__' } }],
     };
     if (user.role === 'EMPLOYEE') {
       clientWhere.assignments = {
@@ -40,65 +22,50 @@ export async function GET(request: Request) {
       };
     }
 
-    const accessibleClients = await prisma.client.findMany({
-      where: clientWhere,
-      orderBy: { name: 'asc' },
-      include: {
-        projects: {
-          orderBy: { name: 'asc' },
+    const [generalClient, accessibleClients] = await Promise.all([
+      getOrCreateGeneralClient(user.accountId, user.email),
+      prisma.client.findMany({
+        where: clientWhere,
+        orderBy: { name: 'asc' },
+        include: {
+          projects: {
+            orderBy: { name: 'asc' },
+          },
         },
-      },
-    });
+      }),
+    ]);
 
-    // Fetch user's message read receipts
-    const userReads = await prisma.messageRead.findMany({
-      where: { accountId: user.accountId, userId: user.id },
+    // Totals, unread counts and newest message for every channel in one query, then the newest messages in one more
+    const stats = await getChannelStats({
+      accountId: user.accountId,
+      userId: user.id,
+      generalClientId: generalClient.id,
+      clientIds: accessibleClients.map((c: any) => c.id),
+      projectIds: accessibleClients.flatMap((c: any) => c.projects.map((p: any) => p.id)),
     });
-    const readMap = new Map<string, Date>();
-    userReads.forEach((r: any) => {
-      readMap.set(r.clientId, r.lastReadAt);
-    });
+    const lastIds = Array.from(stats.values()).map((v) => v.lastId).filter(Boolean) as string[];
+    const lastMessages = lastIds.length
+      ? await prisma.message.findMany({
+          where: { id: { in: lastIds }, accountId: user.accountId },
+          include: {
+            senderUser: { select: { id: true, name: true, role: true } },
+            client: { select: { id: true, name: true, company: true } },
+          },
+        })
+      : [];
+    const messageById = new Map<string, any>(lastMessages.map((m: any) => [m.id, m]));
+    const statFor = (key: string) => {
+      const st = stats.get(key);
+      return { total: st?.total || 0, unread: st?.unread || 0, last: st?.lastId ? messageById.get(st.lastId) || null : null };
+    };
 
     const conversationList: any[] = [];
 
     // 1. General Team Chat channel
-    const generalLastMsg = await prisma.message.findFirst({
-      where: {
-        accountId: user.accountId,
-        clientId: generalClient.id,
-        projectId: null,
-        isInternalNote: true,
-        isDeleted: false,
-      },
-      orderBy: { createdAt: 'desc' },
-      include: { senderUser: { select: { id: true, name: true, role: true } } },
-    });
-
-    const generalCount = await prisma.message.count({
-      where: {
-        accountId: user.accountId,
-        clientId: generalClient.id,
-        projectId: null,
-        isInternalNote: true,
-        isDeleted: false,
-      },
-    });
-
-    const generalLastRead = readMap.get(generalClient.id);
-    const generalUnread = await prisma.message.count({
-      where: {
-        accountId: user.accountId,
-        clientId: generalClient.id,
-        projectId: null,
-        isInternalNote: true,
-        isDeleted: false,
-        OR: [
-          { senderUserId: { not: user.id } },
-          { senderUserId: null },
-        ],
-        ...(generalLastRead ? { createdAt: { gt: generalLastRead } } : {}),
-      },
-    });
+    const generalStat = statFor(generalClient.id);
+    const generalLastMsg = generalStat.last;
+    const generalCount = generalStat.total;
+    const generalUnread = generalStat.unread;
 
     conversationList.push({
       id: 'general',
@@ -133,46 +100,10 @@ export async function GET(request: Request) {
 
     // 2. Client Channels
     for (const client of accessibleClients) {
-      const clientLastMsg = await prisma.message.findFirst({
-        where: {
-          accountId: user.accountId,
-          clientId: client.id,
-          projectId: null,
-          isInternalNote: false,
-          isDeleted: false,
-        },
-        orderBy: { createdAt: 'desc' },
-        include: {
-          senderUser: { select: { id: true, name: true, role: true } },
-          client: { select: { id: true, name: true, company: true } },
-        },
-      });
-
-      const clientMsgCount = await prisma.message.count({
-        where: {
-          accountId: user.accountId,
-          clientId: client.id,
-          projectId: null,
-          isInternalNote: false,
-          isDeleted: false,
-        },
-      });
-
-      const clientLastRead = readMap.get(client.id);
-      const clientUnread = await prisma.message.count({
-        where: {
-          accountId: user.accountId,
-          clientId: client.id,
-          projectId: null,
-          isInternalNote: false,
-          isDeleted: false,
-          OR: [
-            { senderUserId: { not: user.id } },
-            { senderUserId: null },
-          ],
-          ...(clientLastRead ? { createdAt: { gt: clientLastRead } } : {}),
-        },
-      });
+      const clientStat = statFor(client.id);
+      const clientLastMsg = clientStat.last;
+      const clientMsgCount = clientStat.total;
+      const clientUnread = clientStat.unread;
 
       const isClientLast = clientLastMsg?.senderType === 'CLIENT';
       const clientSenderName = isClientLast
@@ -214,40 +145,10 @@ export async function GET(request: Request) {
 
       // 3. Project Channels under this Client
       for (const proj of client.projects) {
-        const projLastMsg = await prisma.message.findFirst({
-          where: {
-            accountId: user.accountId,
-            projectId: proj.id,
-            isDeleted: false,
-          },
-          orderBy: { createdAt: 'desc' },
-          include: {
-            senderUser: { select: { id: true, name: true, role: true } },
-            client: { select: { id: true, name: true, company: true } },
-          },
-        });
-
-        const projMsgCount = await prisma.message.count({
-          where: {
-            accountId: user.accountId,
-            projectId: proj.id,
-            isDeleted: false,
-          },
-        });
-
-        const projLastRead = readMap.get(proj.id) || clientLastRead;
-        const projUnread = await prisma.message.count({
-          where: {
-            accountId: user.accountId,
-            projectId: proj.id,
-            isDeleted: false,
-            OR: [
-              { senderUserId: { not: user.id } },
-              { senderUserId: null },
-            ],
-            ...(projLastRead ? { createdAt: { gt: projLastRead } } : {}),
-          },
-        });
+        const projStat = statFor(proj.id);
+        const projLastMsg = projStat.last;
+        const projMsgCount = projStat.total;
+        const projUnread = projStat.unread;
 
         const isProjClientLast = projLastMsg?.senderType === 'CLIENT';
         const projSenderName = isProjClientLast

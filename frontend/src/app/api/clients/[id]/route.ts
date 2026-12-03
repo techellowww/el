@@ -3,6 +3,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { requireClientAccess, requireAdmin, NotFoundError } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import { invalidateClientsCache } from "@/app/api/clients/route";
+import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 
 export async function GET(
   request: Request,
@@ -97,16 +98,33 @@ export async function PATCH(
       }
     }
 
+    // Only users of this account can be assigned
+    let validAssignedUserIds: string[] | null = null;
+    let assignmentsBefore = new Set<string>();
+    if (Array.isArray(assignedUserIds)) {
+      const requested = assignedUserIds.filter((u: unknown): u is string => typeof u === "string");
+      const valid = await prisma.user.findMany({
+        where: { accountId: session.accountId, id: { in: requested } },
+        select: { id: true },
+      });
+      validAssignedUserIds = valid.map((u: any) => u.id);
+      const previous = await prisma.clientAssignment.findMany({
+        where: { clientId: id, accountId: session.accountId },
+        select: { clientId: true, userId: true },
+      });
+      assignmentsBefore = new Set(previous.map((p: any) => `${p.clientId}:${p.userId}`));
+    }
+
     const updated = await prisma.$transaction(async (tx: any) => {
       // If assignedUserIds is provided, sync team assignments
-      if (Array.isArray(assignedUserIds)) {
+      if (validAssignedUserIds) {
         await tx.clientAssignment.deleteMany({
           where: { clientId: id },
         });
 
-        if (assignedUserIds.length > 0) {
+        if (validAssignedUserIds.length > 0) {
           await tx.clientAssignment.createMany({
-            data: assignedUserIds.map((userId: string) => ({
+            data: validAssignedUserIds.map((userId: string) => ({
               accountId: session.accountId,
               clientId: id,
               userId,
@@ -149,6 +167,19 @@ export async function PATCH(
 
       return client;
     });
+
+    if (validAssignedUserIds) {
+      try {
+        await notifyNewClientAssignments({
+          accountId: session.accountId,
+          before: assignmentsBefore,
+          after: validAssignedUserIds.map((userId) => ({ clientId: id, userId })),
+          assignedByUserId: session.userId,
+        });
+      } catch (err: any) {
+        console.warn("[Assignment notification error]:", err?.message);
+      }
+    }
 
     if (chatLink !== undefined) {
       try {

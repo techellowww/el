@@ -3,20 +3,16 @@
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuthStore, useTimerStore } from '@/lib/store';
+import { useAuthStore, useTimerStore, invalidateTimeState } from '@/lib/store';
 import { INACTIVITY_THRESHOLDS } from '@/constants';
 import { formatSecondsToTimer, getInitials } from '@/lib/utils';
 import { getClientDeviceId } from '@/lib/deviceId';
 import { prefetchApi } from '@/lib/apiCache';
 import {
   captureAndUploadActivityScreenshot,
-  requestScreenStream,
-  stopScreenStream,
   isScreenStreamActive,
-  getActiveScreenStream,
   ensureVideoPlaying,
   onScreenStreamChange,
-  checkScreenFrameChanged,
 } from '@/lib/screenshotCapture';
 import { ChatDrawer, FloatingChatButton } from '@/components/ChatDrawer';
 import { EditProfileModal } from '@/components/EditProfileModal';
@@ -158,6 +154,16 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const screenshotSetting = useTimerStore((s) => s.screenshotSetting);
   const syncActiveTimer = useTimerStore((s) => s.syncActiveTimer);
   const stopTimer = useTimerStore((s) => s.stopTimer);
+  const pauseTimer = useTimerStore((s) => s.pauseTimer);
+  const resumeTimer = useTimerStore((s) => s.resumeTimer);
+  const sendHeartbeat = useTimerStore((s) => s.sendHeartbeat);
+  const timerError = useTimerStore((s) => s.error);
+  const timerNotice = useTimerStore((s) => s.notice);
+  const timerBusy = useTimerStore((s) => s.isLoading);
+  const consentRequest = useTimerStore((s) => s.consentRequest);
+  const confirmConsentAndStart = useTimerStore((s) => s.confirmConsentAndStart);
+  const cancelConsent = useTimerStore((s) => s.cancelConsent);
+  const clearTimerMessages = useTimerStore((s) => s.clearTimerMessages);
   const tick = useTimerStore((s) => s.tick);
 
   const userFetchAttemptedRef = useRef(false);
@@ -168,19 +174,12 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
-  const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   const lastCapturedIndexRef = useRef<number>(-1);
   // Track previous active timer ID to detect a new timer start
   const prevTimerIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (!activeTimer) {
-      setIsBannerDismissed(false);
-      return;
-    }
-    const dismissed = typeof window !== 'undefined' && sessionStorage.getItem(`el_screenshare_dismissed_${activeTimer.id}`) === 'true';
-    setIsBannerDismissed(dismissed);
-  }, [activeTimer?.id]);
+  const isTimerPaused = Boolean(activeTimer?.pausedAt);
+  const isHostDevice = Boolean(activeTimer && (!activeTimer.deviceId || activeTimer.deviceId === getClientDeviceId()));
 
   // 10 to 15 min no mouse or keyboard activity - auto-stop active timer
   const [showIdleWarning, setShowIdleWarning] = useState(false);
@@ -195,14 +194,20 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const idleWarningSoundPlayedRef = useRef<boolean>(false);
   const isAutoStoppingRef = useRef<boolean>(false);
   const lastAutoCutAttemptRef = useRef<number>(0);
-  const lastHeartbeatRef = useRef<number>(0);
+  // Time at which inactivity monitoring began for the current screen-share session (null = not monitoring)
+  const idleMonitorStartRef = useRef<number | null>(null);
+  // Whether this tab currently holds (or held) the live screen-share stream for the running timer
+  const hadStreamRef = useRef<boolean>(false);
+  // Timer id for which this tab already decided whether a page reload interrupted tracking
+  const reloadCheckedRef = useRef<string | null>(null);
 
-  // Keep screen sharing status in sync with active timer
+  // Keep screen sharing status in sync, and pause tracking whenever the share ends while the timer runs
   useEffect(() => {
     const syncStreamState = () => {
       const active = isScreenStreamActive();
       setIsScreenSharing(active);
       if (active) {
+        hadStreamRef.current = true;
         ensureVideoPlaying();
       }
     };
@@ -210,8 +215,17 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     const unsubscribe = onScreenStreamChange((active) => {
       setIsScreenSharing(active);
       if (active) {
+        hadStreamRef.current = true;
         ensureVideoPlaying();
+        return;
       }
+      // The share ended (browser "Stop sharing" bar, track ended, capture error) while tracking:
+      // the timer must never keep counting without screen sharing, so pause it on the server.
+      const current = useTimerStore.getState().activeTimer;
+      if (current && !current.pausedAt && hadStreamRef.current) {
+        useTimerStore.getState().pauseTimer('SCREEN_SHARE_ENDED');
+      }
+      hadStreamRef.current = false;
     });
     window.addEventListener('focus', syncStreamState);
     window.addEventListener('visibilitychange', syncStreamState);
@@ -220,7 +234,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', syncStreamState);
       window.removeEventListener('visibilitychange', syncStreamState);
     };
-  }, [activeTimer]);
+  }, []);
 
   // Global enhancement: clicking anywhere on any date input opens the native calendar picker
   useEffect(() => {
@@ -246,7 +260,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Prevent accidental page refresh / navigation from terminating active screen sharing session
+  // Warn before an accidental refresh / navigation interrupts an active screen-sharing session
   useEffect(() => {
     if (!activeTimer || !isScreenSharing) return;
 
@@ -262,111 +276,160 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     };
   }, [activeTimer?.id, isScreenSharing]);
 
-  // Auto-prompt for screen share when screenshot capture is enabled and a new timer session starts
+  // Page unload (refresh, tab close, browser close): the screen share dies with the page, so the tab that
+  // holds it pauses the timer immediately. sendBeacon survives the unload; if the page is killed without
+  // running this, the server's heartbeat timeout finalizes the session instead.
   useEffect(() => {
-    if (!activeTimer || !user || !screenshotSetting?.enabled) {
-      // Timer stopped — stop the screen stream
-      if (!activeTimer && prevTimerIdRef.current) {
-        stopScreenStream();
-        setIsScreenSharing(false);
+    const onPageHide = () => {
+      const current = useTimerStore.getState().activeTimer;
+      if (!current || current.pausedAt || !isScreenStreamActive()) return;
+      const payload = JSON.stringify({
+        action: 'PAUSE',
+        reason: 'PAGE_UNLOAD',
+        at: new Date().toISOString(),
+        deviceId: getClientDeviceId(),
+      });
+      let sent = false;
+      try {
+        invalidateTimeState();
+        sent = navigator.sendBeacon('/api/time', new Blob([payload], { type: 'application/json' }));
+      } catch {
+        sent = false;
+      }
+      if (!sent) {
         try {
-          sessionStorage.removeItem(`el_timer_prompted_${prevTimerIdRef.current}`);
-          sessionStorage.removeItem(`el_screenshare_recovered_${prevTimerIdRef.current}`);
-          sessionStorage.removeItem(`el_screenshot_milestone_${prevTimerIdRef.current}`);
-          sessionStorage.removeItem(`el_screenshare_active_${prevTimerIdRef.current}`);
-          sessionStorage.removeItem(`el_screenshare_dismissed_${prevTimerIdRef.current}`);
-        } catch { }
+          fetch('/api/time', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+        } catch {}
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, []);
+
+  // Cross-tab coordination: the tab holding the screen share answers "who hosts this timer?"
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('el-timer-host');
+    channel.onmessage = (event) => {
+      const current = useTimerStore.getState().activeTimer;
+      if (event.data?.type === 'who-hosts' && current && event.data.timerId === current.id && isScreenStreamActive()) {
+        channel.postMessage({ type: 'host', timerId: current.id });
+      }
+    };
+    return () => channel.close();
+  }, []);
+
+  // After a page reload the previous screen share is gone. If no other tab on this device still holds it,
+  // the running timer is paused until the user shares the screen again (browsers never allow a silent re-share).
+  useEffect(() => {
+    if (!activeTimer || activeTimer.pausedAt) return;
+    if (reloadCheckedRef.current === activeTimer.id) return;
+    if (isScreenStreamActive()) {
+      reloadCheckedRef.current = activeTimer.id;
+      return;
+    }
+    // Tracking hosted by another computer: this tab is only an observer
+    if (activeTimer.deviceId && activeTimer.deviceId !== getClientDeviceId()) return;
+    reloadCheckedRef.current = activeTimer.id;
+
+    const timerId = activeTimer.id;
+    (async () => {
+      const anotherTabHosts = await new Promise<boolean>((resolve) => {
+        if (typeof BroadcastChannel === 'undefined') return resolve(false);
+        const channel = new BroadcastChannel('el-timer-host');
+        const timeout = setTimeout(() => {
+          channel.close();
+          resolve(false);
+        }, 500);
+        channel.onmessage = (event) => {
+          if (event.data?.type === 'host' && event.data.timerId === timerId) {
+            clearTimeout(timeout);
+            channel.close();
+            resolve(true);
+          }
+        };
+        channel.postMessage({ type: 'who-hosts', timerId });
+      });
+      if (anotherTabHosts) return;
+      const current = useTimerStore.getState().activeTimer;
+      if (current && current.id === timerId && !current.pausedAt && !isScreenStreamActive()) {
+        await pauseTimer('PAGE_RELOAD');
+      }
+    })();
+  }, [activeTimer?.id, activeTimer?.pausedAt, pauseTimer]);
+
+  // Heartbeat: proves to the server that the tracking page is alive. The server finalizes sessions whose
+  // heartbeat goes stale (tab/browser closed, crash, power loss, long network outage).
+  useEffect(() => {
+    if (!activeTimer?.id) return;
+    sendHeartbeat();
+    const interval = setInterval(() => {
+      sendHeartbeat();
+    }, 30000);
+    const onOnline = () => sendHeartbeat();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sendHeartbeat();
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [activeTimer?.id, sendHeartbeat]);
+
+  // Capture the initial screenshot (milestone 0) once a new tracking session has a live screen share
+  useEffect(() => {
+    if (!activeTimer) {
+      if (prevTimerIdRef.current) {
+        setIsScreenSharing(isScreenStreamActive());
         prevTimerIdRef.current = null;
         lastCapturedIndexRef.current = -1;
       }
       return;
     }
-
-    const promptStorageKey = `el_timer_prompted_${activeTimer.id}`;
-    const alreadyPrompted = typeof window !== 'undefined' && sessionStorage.getItem(promptStorageKey) === 'true';
-
-    // Only auto-prompt once per new timer session (never auto-prompt on page refresh / reload)
-    if (prevTimerIdRef.current === activeTimer.id || alreadyPrompted) {
-      prevTimerIdRef.current = activeTimer.id;
-      return;
-    }
+    if (prevTimerIdRef.current === activeTimer.id) return;
     prevTimerIdRef.current = activeTimer.id;
-    try {
-      sessionStorage.setItem(promptStorageKey, 'true');
-    } catch { }
-    lastCapturedIndexRef.current = -1;
+    if (!user || !screenshotSetting?.enabled || !isScreenStreamActive() || activeTimer.pausedAt) return;
 
-    // Clear any milestone state from a previous session for this timer id
     const storageKey = `el_screenshot_milestone_${activeTimer.id}`;
-    try { sessionStorage.removeItem(storageKey); } catch { }
-
-    // Ensure screen stream is active and capture initial milestone
-    (async () => {
-      let stream = getActiveScreenStream();
-      if (!stream && !isScreenStreamActive()) {
-        stream = await requestScreenStream();
-      }
-      if (stream) {
-        setIsScreenSharing(true);
-        // Immediately capture an initial frame (milestone 0)
-        const intervalMinutes = Math.max(1, screenshotSetting.intervalMinutes || 15);
-        try {
-          sessionStorage.setItem(storageKey, '0');
-        } catch { }
-        lastCapturedIndexRef.current = 0;
-        captureAndUploadActivityScreenshot({
-          userId: user.id,
-          userName: user.name,
-          employeeId: user.employeeId || '',
-          timeEntryId: activeTimer.id,
-          projectCode: (activeTimer.project as any)?.code || '',
-          projectName: activeTimer.project.name,
-          elapsedSeconds: 0,
-          intervalMinutes,
-          intervalIndex: 0,
-        }).catch((err) => {
-          console.error('[Screenshot] Initial capture error:', err);
-        });
-      }
-    })();
+    let alreadyCaptured = false;
+    try {
+      alreadyCaptured = sessionStorage.getItem(storageKey) !== null;
+    } catch { }
+    if (alreadyCaptured) return;
+    try {
+      sessionStorage.setItem(storageKey, '0');
+    } catch { }
+    lastCapturedIndexRef.current = 0;
+    const intervalMinutes = Math.max(1, screenshotSetting.intervalMinutes || 15);
+    captureAndUploadActivityScreenshot({
+      userId: user.id,
+      userName: user.name,
+      employeeId: user.employeeId || '',
+      timeEntryId: activeTimer.id,
+      projectCode: (activeTimer.project as any)?.code || '',
+      projectName: activeTimer.project.name,
+      elapsedSeconds: useTimerStore.getState().elapsedSeconds,
+      intervalMinutes,
+      intervalIndex: 0,
+    }).catch((err) => {
+      console.error('[Screenshot] Initial capture error:', err);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTimer?.id, screenshotSetting?.enabled]);
+  }, [activeTimer?.id, screenshotSetting?.enabled, user?.id]);
 
-  const handlePromptShareScreen = async () => {
-    const stream = await requestScreenStream();
-    if (stream) {
+  // Share the screen again (user click) and resume the paused timer
+  const handleResumeSharing = async () => {
+    const ok = await resumeTimer();
+    if (ok) {
       setIsScreenSharing(true);
-      setIsBannerDismissed(false);
-      try {
-        if (activeTimer) {
-          sessionStorage.removeItem(`el_screenshare_dismissed_${activeTimer.id}`);
-        }
-      } catch { }
       ensureVideoPlaying();
-      if (user && activeTimer && screenshotSetting?.enabled) {
-        const currentElapsed = useTimerStore.getState().elapsedSeconds;
-        const intervalMinutes = Math.max(1, screenshotSetting.intervalMinutes || 15);
-        const intervalSec = intervalMinutes * 60;
-        const targetMilestone = Math.floor(currentElapsed / intervalSec);
-
-        const storageKey = `el_screenshot_milestone_${activeTimer.id}`;
-        try {
-          sessionStorage.setItem(storageKey, String(targetMilestone));
-        } catch { }
-        lastCapturedIndexRef.current = targetMilestone;
-
-        await captureAndUploadActivityScreenshot({
-          userId: user.id,
-          userName: user.name,
-          employeeId: user.employeeId || "",
-          timeEntryId: activeTimer.id,
-          projectCode: (activeTimer.project as any)?.code || "",
-          projectName: activeTimer.project.name,
-          elapsedSeconds: currentElapsed,
-          intervalMinutes,
-          intervalIndex: targetMilestone,
-        });
-      }
+      lastActivityTimeRef.current = Date.now();
+      try {
+        localStorage.setItem('el_last_activity_time', String(Date.now()));
+      } catch { }
     }
   };
 
@@ -379,6 +442,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
 
     const checkAndCapture = () => {
       if (!isScreenStreamActive()) return;
+      if (useTimerStore.getState().activeTimer?.pausedAt) return;
 
       const currentElapsed = useTimerStore.getState().elapsedSeconds;
       const intervalMinutes = Math.max(1, screenshotSetting.intervalMinutes || 15);
@@ -535,7 +599,8 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   };
 
   const getInactivityThresholds = () => {
-    if (typeof window === 'undefined') {
+    // Shortened test thresholds are only honoured in development builds; production is always 15 minutes
+    if (typeof window === 'undefined' || process.env.NODE_ENV === 'production') {
       return { warnMs: INACTIVITY_THRESHOLDS.warnMs, autoCutMs: INACTIVITY_THRESHOLDS.autoCutMs };
     }
     const params = new URLSearchParams(window.location.search);
@@ -572,15 +637,6 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       setIsScreenSharing(true);
       ensureVideoPlaying();
     }
-
-    if (now - lastHeartbeatRef.current > 60000 && activeTimer) {
-      lastHeartbeatRef.current = now;
-      fetch('/api/time', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'HEARTBEAT' }),
-      }).catch(() => {});
-    }
   };
 
   const performAutoCut = useCallback(async () => {
@@ -608,7 +664,8 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     idleWarningSoundPlayedRef.current = false;
 
     const { autoCutMs } = getInactivityThresholds();
-    const effectiveCutoffTime = new Date(Math.min(now, lastActivityTimeRef.current + autoCutMs));
+    const idleSince = Math.max(lastActivityTimeRef.current, idleMonitorStartRef.current ?? 0);
+    const effectiveCutoffTime = new Date(Math.min(now, idleSince + autoCutMs));
 
     let ok = false;
     try {
@@ -631,7 +688,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     }
   }, [stopTimer]);
 
-  // Track user mouse/keyboard activity to reset idle timer, maintain screen sharing, and send heartbeats
+  // Track user mouse/keyboard activity to reset idle timer and maintain screen sharing
   useEffect(() => {
     let lastThrottled = 0;
     const handleUserActivity = () => {
@@ -659,15 +716,6 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
           ensureVideoPlaying();
         }
 
-        // Periodically send activity heartbeat to backend only when user is actively interacting
-        if (now - lastHeartbeatRef.current > 60000 && useTimerStore.getState().activeTimer) {
-          lastHeartbeatRef.current = now;
-          fetch('/api/time', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'HEARTBEAT' }),
-          }).catch(() => {});
-        }
       }
     };
 
@@ -687,7 +735,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const events = ['mousemove', 'mousedown', 'keydown', 'keyup', 'keypress', 'wheel', 'scroll', 'touchstart', 'pointerdown'];
+    const events = ['mousemove', 'mousedown', 'keydown', 'keyup', 'keypress', 'wheel', 'touchstart', 'pointerdown'];
     events.forEach((ev) => window.addEventListener(ev, handleUserActivity, { passive: true }));
     window.addEventListener('storage', handleStorageChange);
 
@@ -719,6 +767,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   // 10 to 15 min no mouse or keyboard activity - warn at 10m and auto-stop active timer at 15m
   useEffect(() => {
     if (!activeTimer?.id) {
+      idleMonitorStartRef.current = null;
       setShowIdleWarning(false);
       idleWarningSoundPlayedRef.current = false;
       isAutoStoppingRef.current = false;
@@ -745,8 +794,24 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       }
 
       const now = Date.now();
+
+      // Inactivity is only monitored while the timer is running (not paused) AND screen sharing is active
+      if (currentTimer.pausedAt || !isScreenStreamActive()) {
+        idleMonitorStartRef.current = null;
+        if (showIdleWarningRef.current) {
+          showIdleWarningRef.current = false;
+          setShowIdleWarning(false);
+        }
+        idleWarningSoundPlayedRef.current = false;
+        return;
+      }
+      if (idleMonitorStartRef.current === null) {
+        idleMonitorStartRef.current = now;
+      }
+
       const startMs = new Date(currentTimer.startTime).getTime();
-      const validStart = !isNaN(startMs) ? startMs : now;
+      const timerStart = !isNaN(startMs) ? startMs : now;
+      const validStart = Math.max(timerStart, idleMonitorStartRef.current);
       const elapsedMs = Math.max(0, now - validStart);
 
       const { warnMs, autoCutMs } = getInactivityThresholds();
@@ -1023,11 +1088,20 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
               <div className="p-3 rounded-xl bg-navy-surface border border-slate-700/80 shadow-sm shrink-0 animate-in fade-in duration-200">
                 <div className="flex items-center justify-between text-xs text-blue-300 font-semibold mb-1">
                   <span className="flex items-center gap-1.5 text-[11px] tracking-wide">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
-                    </span>
-                    TRACKING NOW
+                    {isTimerPaused ? (
+                      <>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400"></span>
+                        <span className="text-amber-300">PAUSED</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
+                        </span>
+                        TRACKING NOW
+                      </>
+                    )}
                   </span>
                   <SidebarTimerBadge />
                 </div>
@@ -1049,9 +1123,9 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                 ) : activeTimer.targetDuration ? (
                   <SidebarTimerLimit targetDuration={activeTimer.targetDuration} />
                 ) : null}
-                {screenshotSetting?.enabled && (
+                {isHostDevice && (
                   <div className="mt-2 pt-2 border-t border-slate-700/80 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400">Activity Capture:</span>
+                    <span className="text-slate-400">Screen Share:</span>
                     {isScreenSharing ? (
                       <span className="text-emerald-400 font-medium flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Desktop
@@ -1059,10 +1133,11 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                     ) : (
                       <button
                         type="button"
-                        onClick={handlePromptShareScreen}
-                        className="text-blue-400 hover:text-blue-300 font-medium underline flex items-center gap-1 cursor-pointer"
+                        onClick={handleResumeSharing}
+                        disabled={timerBusy}
+                        className="text-blue-400 hover:text-blue-300 font-medium underline flex items-center gap-1 cursor-pointer disabled:opacity-60"
                       >
-                        Share Desktop
+                        {isTimerPaused ? 'Share to Resume' : 'Share Desktop'}
                       </button>
                     )}
                   </div>
@@ -1071,11 +1146,11 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                   id="sidebar-stop-timer"
                   data-testid="sidebar-stop-timer"
                   onClick={() => {
+                    // Server stop first; the screen share is released only after the stop is confirmed
                     stopTimer();
-                    stopScreenStream();
-                    setIsScreenSharing(false);
                   }}
-                  className="mt-2.5 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
+                  disabled={timerBusy}
+                  className="mt-2.5 disabled:opacity-60 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" /> Stop Timer
                 </button>
@@ -1440,7 +1515,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      Active Timer
+                      {isTimerPaused ? 'Timer Paused' : 'Active Timer'}
                     </span>
                     <span className="font-mono text-xs font-bold text-blue-300">
                       <MobileTimerBadge />
@@ -1453,11 +1528,10 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                     id="mobile-drawer-stop-timer"
                     onClick={() => {
                       stopTimer();
-                      stopScreenStream();
-                      setIsScreenSharing(false);
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
+                    disabled={timerBusy}
+                    className="disabled:opacity-60 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" /> Stop Timer
                   </button>
@@ -1532,64 +1606,79 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
         {/* Main Workspace Body */}
         <main className="flex-1 min-w-0 bg-app-background p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl mx-auto w-full">
+            {/* Timer error / notice toast */}
+            {(timerError || timerNotice) && (
+              <div
+                id="timer-message-banner"
+                data-testid="timer-message-banner"
+                role="alert"
+                className={`mb-4 px-4 py-2.5 rounded-xl border flex items-start justify-between gap-3 text-xs animate-in fade-in ${timerError ? 'bg-red-50 border-red-200 text-red-900' : 'bg-blue-50 border-blue-200 text-blue-900'}`}
+              >
+                <span className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{timerError || timerNotice}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={clearTimerMessages}
+                  className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                  title="Dismiss"
+                  aria-label="Dismiss message"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             {/* Workstation Screen Sharing Compliance Banner */}
-            {activeTimer && screenshotSetting?.enabled && (
-              !isScreenSharing ? (
-                (!isBannerDismissed && typeof window !== 'undefined' && sessionStorage.getItem(`el_screenshare_recovered_${activeTimer.id}`) !== 'true' && !sessionStorage.getItem(`el_screenshare_dismissed_${activeTimer.id}`)) ? (
-                  <div
-                    id="screen-sharing-prompt-banner"
-                    data-testid="screen-sharing-prompt-banner"
-                    className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 shadow-sm animate-in fade-in"
-                  >
-                    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3.5">
-                        <div className="w-10 h-10 rounded-xl bg-amber-100 text-warning border border-amber-300 flex items-center justify-center shrink-0">
-                          <Camera className="w-5 h-5 animate-pulse" />
-                        </div>
-                        <div>
-                          <h4 className="text-sm font-semibold text-amber-900 flex items-center gap-2">
-                            <span>Workstation Screen Verification Required</span>
-                            <span className="text-[10px] uppercase font-semibold tracking-wider px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
-                              Timer Active: {activeTimer.project.name}
-                            </span>
-                          </h4>
-                          <p className="text-xs text-amber-800/90 mt-0.5">
-                            Screen verification is active every {screenshotSetting.intervalMinutes || 15} minutes. Click below and select <strong>&quot;Entire Screen&quot;</strong> so your deliverable progress is verified.
-                          </p>
-                        </div>
+            {activeTimer && (
+              !isHostDevice ? (
+                <div
+                  id="timer-other-device-banner"
+                  data-testid="timer-other-device-banner"
+                  className="mb-6 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 animate-in fade-in"
+                >
+                  <span className="font-semibold">Timer running on another device:</span>{' '}
+                  {activeTimer.project.name} is being tracked {isTimerPaused ? '(currently paused) ' : ''}from another computer or browser. Screen sharing is handled there.
+                </div>
+              ) : isTimerPaused ? (
+                <div
+                  id="screen-sharing-prompt-banner"
+                  data-testid="screen-sharing-prompt-banner"
+                  className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 shadow-sm animate-in fade-in"
+                >
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-warning border border-amber-300 flex items-center justify-center shrink-0">
+                        <Camera className="w-5 h-5 animate-pulse" />
                       </div>
-                      <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-                        <button
-                          type="button"
-                          id="btn-prompt-share-screen"
-                          data-testid="btn-prompt-share-screen"
-                          onClick={handlePromptShareScreen}
-                          className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white font-medium text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer"
-                        >
-                          <Camera className="w-4 h-4" />
-                          <span>Share Entire Screen Now</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsBannerDismissed(true);
-                            if (activeTimer) {
-                              try {
-                                sessionStorage.setItem(`el_screenshare_dismissed_${activeTimer.id}`, 'true');
-                              } catch { }
-                            }
-                          }}
-                          className="p-2 text-amber-700 hover:text-amber-900 hover:bg-amber-100 rounded-lg transition cursor-pointer"
-                          title="Dismiss banner"
-                          aria-label="Dismiss banner"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                      <div>
+                        <h4 className="text-sm font-semibold text-amber-900 flex items-center gap-2">
+                          <span>Timer Paused: Screen Sharing Required</span>
+                          <span className="text-[10px] uppercase font-semibold tracking-wider px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
+                            {activeTimer.project.name}
+                          </span>
+                        </h4>
+                        <p className="text-xs text-amber-800/90 mt-0.5">
+                          Time is not being counted. Click below and select <strong>&quot;Entire Screen&quot;</strong> to resume tracking, or stop the timer.
+                        </p>
                       </div>
                     </div>
+                    <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+                      <button
+                        type="button"
+                        id="btn-prompt-share-screen"
+                        data-testid="btn-prompt-share-screen"
+                        onClick={handleResumeSharing}
+                        disabled={timerBusy}
+                        className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white font-medium text-xs flex items-center justify-center gap-2 shadow-sm transition active:scale-95 cursor-pointer disabled:opacity-60"
+                      >
+                        <Camera className="w-4 h-4" />
+                        <span>Share Screen to Resume</span>
+                      </button>
+                    </div>
                   </div>
-                ) : null
-              ) : (
+                </div>
+              ) : isScreenSharing ? (
                 <div
                   id="screen-sharing-active-banner"
                   data-testid="screen-sharing-active-banner"
@@ -1601,13 +1690,17 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
                     </span>
                     <span className="font-semibold text-green-900">Live Screen Verification Connected:</span>
-                    <span className="text-green-800">Capturing desktop automatically every {screenshotSetting.intervalMinutes || 15} minutes.</span>
+                    <span className="text-green-800">
+                      {screenshotSetting?.enabled
+                        ? `Capturing desktop automatically every ${screenshotSetting.intervalMinutes || 15} minutes.`
+                        : 'Screen sharing is active while the timer runs.'}
+                    </span>
                   </div>
                   <span className="text-[10px] font-mono text-green-800 bg-green-100 px-2 py-0.5 rounded border border-green-300">
                     Entire Screen Active
                   </span>
                 </div>
-              )
+              ) : null
             )}
             {children}
           </div>
@@ -1712,6 +1805,49 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                 className="w-full sm:w-auto px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition cursor-pointer"
               >
                 Acknowledge
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Screen capture consent (required before the first tracked session when enabled by the admin) */}
+      {consentRequest && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div
+            role="dialog"
+            aria-modal="true"
+            data-testid="screen-consent-modal"
+            className="bg-white rounded-2xl shadow-2xl border border-border max-w-md w-full p-6 space-y-4"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-primary flex items-center justify-center shrink-0">
+                <Camera className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-text-primary">Screen Capture Consent</h3>
+                <p className="text-xs text-text-secondary mt-1 whitespace-pre-line">
+                  {screenshotSetting?.consentNotice ||
+                    'While your timer runs, your screen is shared and screenshots may be captured periodically for work verification.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="btn-consent-cancel"
+                onClick={cancelConsent}
+                className="px-4 py-2 rounded-xl border border-border text-xs font-semibold text-text-secondary hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="btn-consent-accept"
+                onClick={() => confirmConsentAndStart()}
+                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer"
+              >
+                I Agree &amp; Share Screen
               </button>
             </div>
           </div>

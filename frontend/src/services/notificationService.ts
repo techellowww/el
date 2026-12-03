@@ -1,5 +1,5 @@
-import nodemailer from "nodemailer";
 import { prisma } from "@/lib/db";
+import { getSmtpSettings, createTransporter } from "./emailService";
 
 export interface QueueNotificationParams {
   accountId: string;
@@ -11,31 +11,43 @@ export interface QueueNotificationParams {
   scheduledFor?: Date;
 }
 
+/**
+ * Settings → email toggle key for a notification type. Several types carry a suffix
+ * (e.g. CHAT_UNREAD_<clientId>, RETAINER_WARNING_80%_<projectId>) or are variants of one email.
+ */
+export function emailPreferenceKey(type: string): string {
+  if (type.startsWith("CHAT_UNREAD") || type === "NEW_CHAT_MESSAGE") return "NEW_CHAT_MESSAGE";
+  if (type.startsWith("RETAINER_WARNING")) return "RETAINER_WARNING";
+  if (type === "CLIENT_ASSIGNED" || type === "ASSIGNED_TO_CLIENT") return "ASSIGNED_TO_CLIENT";
+  if (type.startsWith("MEETING_")) return "MEETING_INVITE";
+  return type;
+}
+
+// Core client transactional emails cannot be disabled per section 8:
+// "Proposal, invoice and signing emails to clients cannot be turned off."
+const NON_DISABLEABLE_TYPES = ["PROPOSAL_SENT", "PROPOSAL_SIGNED", "PROPOSAL_DECLINED", "INVOICE_SENT", "PAYMENT_RECEIVED"];
+
+/** Whether the account's Settings allow this email type (default: on). */
+export async function isEmailTypeEnabled(accountId: string, type: string): Promise<boolean> {
+  if (NON_DISABLEABLE_TYPES.includes(type)) return true;
+  const account = await prisma.account.findUnique({
+    where: { id: accountId },
+    select: { emailSettings: true },
+  });
+  if (!account?.emailSettings) return true;
+  try {
+    const settings = JSON.parse(account.emailSettings);
+    return settings[emailPreferenceKey(type)] !== false && settings[type] !== false;
+  } catch {
+    return true;
+  }
+}
+
 export async function queueNotification(params: QueueNotificationParams) {
   try {
     // Check if account email settings disable this type
-    const account = await prisma.account.findUnique({
-      where: { id: params.accountId },
-      select: { emailSettings: true },
-    });
-
-    if (account?.emailSettings) {
-      try {
-        const settings = JSON.parse(account.emailSettings);
-        // Core client transactional emails cannot be disabled per section 8:
-        // "Proposal, invoice and signing emails to clients cannot be turned off."
-        const nonDisableable = [
-          "PROPOSAL_SENT",
-          "PROPOSAL_SIGNED",
-          "PROPOSAL_DECLINED",
-          "INVOICE_SENT",
-          "PAYMENT_RECEIVED",
-        ];
-        if (!nonDisableable.includes(params.type) && settings[params.type] === false) {
-          // Notification type disabled by user preference
-          return null;
-        }
-      } catch {}
+    if (!(await isEmailTypeEnabled(params.accountId, params.type))) {
+      return null;
     }
 
     const record = await prisma.notification.create({
@@ -59,39 +71,10 @@ export async function queueNotification(params: QueueNotificationParams) {
   }
 }
 
-async function getTransporter() {
-  let setting = null;
-  try {
-    setting = await prisma.emailScheduleSetting.findFirst();
-  } catch (err: any) {
-    console.warn('[notificationService DB lookup error]:', err?.message);
-  }
-
-  const defaultUser = "ellowwwteam@gmail.com";
-  const defaultPass = "btfh oona qkht yukr";
-  const defaultHost = "smtp.gmail.com";
-  const defaultPort = 587;
-  const defaultFrom = `ClientHub Notifications <${defaultUser}>`;
-
-  const host = setting?.smtpHost || process.env.SMTP_HOST || defaultHost;
-  const port = setting?.smtpPort || (process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : defaultPort);
-  const user = (setting?.smtpUser && setting.smtpUser.trim()) || (process.env.SMTP_USER && process.env.SMTP_USER.trim()) || defaultUser;
-  const pass = (setting?.smtpPass && setting.smtpPass.trim()) || (process.env.SMTP_PASS && process.env.SMTP_PASS.trim()) || defaultPass;
-  const from = (setting?.smtpFrom && setting.smtpFrom.trim()) || (process.env.SMTP_FROM && process.env.SMTP_FROM.trim()) || defaultFrom;
-
-  return {
-    transporter: nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: user && pass ? { user, pass } : undefined,
-      tls: { rejectUnauthorized: false },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-    } as any),
-    from,
-  };
+/** SMTP transport for an account: its own saved SMTP settings, else the server environment. */
+async function getTransporter(accountId: string) {
+  const cfg = await getSmtpSettings(accountId);
+  return { transporter: createTransporter(cfg), from: cfg.from, configured: Boolean(cfg.user && cfg.pass) };
 }
 
 /**
@@ -175,7 +158,8 @@ export function buildClientHubEmailHtml(options: {
  * Sends queued emails, retries up to 3 times, marks failed if exhausted.
  */
 export async function processNotificationQueue() {
-  const { transporter, from } = await getTransporter();
+  // Each notification is sent with its own account's SMTP settings
+  const transports = new Map<string, Awaited<ReturnType<typeof getTransporter>>>();
 
   // Pick up to 20 queued notifications
   const queued = await prisma.notification.findMany({
@@ -235,13 +219,41 @@ export async function processNotificationQueue() {
               {
                 filename: "invite.ics",
                 content: meta.icsContent,
-                contentType: "text/calendar; charset=utf-8; method=REQUEST",
+                contentType: `text/calendar; charset=utf-8; method=${meta.icsMethod === "CANCEL" ? "CANCEL" : "REQUEST"}`,
               },
             ];
           }
         } catch {}
       }
 
+      // Signed proposal email: attach the signed PDF (with its audit page), generated at send time
+      if (notif.metadata) {
+        try {
+          const meta = JSON.parse(notif.metadata);
+          if (meta.signedProposalId) {
+            const { generateSignedProposalPdf } = await import("./proposalPdf");
+            const signed = await generateSignedProposalPdf({ proposalId: meta.signedProposalId, accountId: notif.accountId });
+            if (signed) {
+              attachments = [
+                ...(attachments || []),
+                { filename: signed.filename, content: signed.pdf, contentType: "application/pdf" },
+              ];
+            }
+          }
+        } catch (pdfErr: any) {
+          console.warn(`[Notification ${notif.id}] signed PDF attachment skipped:`, pdfErr?.message);
+        }
+      }
+
+      let transport = transports.get(notif.accountId);
+      if (!transport) {
+        transport = await getTransporter(notif.accountId);
+        transports.set(notif.accountId, transport);
+      }
+      if (!transport.configured) {
+        throw new Error("SMTP is not configured for this account");
+      }
+      const { transporter, from } = transport;
       await transporter.sendMail({
         from,
         to: notif.recipientEmail,

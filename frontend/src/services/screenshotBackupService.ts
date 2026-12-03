@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { findAccountSetting } from "@/services/accountSettings";
 import path from 'path';
 import os from 'os';
 import { prisma } from '@/lib/prisma';
@@ -423,9 +424,12 @@ export async function getScreenshotBackupConfig(userId?: string): Promise<{
     const agencyName = await getAgencyName(userId);
     const defaultDrivePath = getDefaultBackupDrivePath(agencyName);
 
-    const setting = await prisma.screenshotSetting.findUnique({
-      where: { id: 'default-screenshot-setting' },
-    });
+    const owner = userId
+      ? await prisma.user.findUnique({ where: { id: userId }, select: { accountId: true } })
+      : null;
+    const setting = owner?.accountId
+      ? await findAccountSetting('screenshot', owner.accountId)
+      : await prisma.screenshotSetting.findUnique({ where: { id: 'default-screenshot-setting' } });
 
     let autoBackupEnabled = true;
     let backupDrivePath = defaultDrivePath;
@@ -468,8 +472,14 @@ export async function backupScreenshotsToDrive(options: BackupOptions): Promise<
   // Ensure root destination folder exists: checks every time whether there is a directory; if not creates one
   const { actualPath: destinationPath, fallbackUsed, reason } = ensureDirectory(resolvedPath, agencyName);
 
-  // Build where clause
+  // Build where clause (restricted to the requesting admin's account)
+  let ownerAccountId: string | null = null;
+  if (options.userId) {
+    const owner = await prisma.user.findUnique({ where: { id: options.userId }, select: { accountId: true } });
+    ownerAccountId = owner?.accountId || null;
+  }
   const andConditions: any[] = [
+    ...(ownerAccountId ? [{ user: { accountId: ownerAccountId } }] : [{ id: '__no_account__' }]),
     { imageUrl: { not: '' } },
     {
       OR: [

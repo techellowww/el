@@ -308,7 +308,6 @@ export async function PATCH(request: Request) {
       success: true,
       message: 'Profile updated successfully',
       user: updatedUser,
-      token: newToken,
     });
 
     setAuthCookie(response, newToken);

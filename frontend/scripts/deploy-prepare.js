@@ -18,7 +18,7 @@ process.env.DATABASE_URL = dbUrl;
 
 try {
   console.log('🚀 [deploy-prepare] Pushing Prisma schema to database...');
-  execSync('npx prisma db push --skip-generate --accept-data-loss', {
+  execSync('npx prisma db push --skip-generate', {
     stdio: 'inherit',
     env: process.env,
     cwd: path.resolve(__dirname, '..'),
@@ -186,11 +186,11 @@ try {
 
       // 4. Ensure EmailScheduleSetting is seeded with valid working SMTP credentials
       console.log('📧 [deploy-prepare] Ensuring EmailScheduleSetting SMTP configuration...');
-      const defaultSmtpUser = process.env.SMTP_USER || 'ellowwwteam@gmail.com';
-      const defaultSmtpPass = process.env.SMTP_PASS || 'btfh oona qkht yukr';
+      const defaultSmtpUser = process.env.SMTP_USER || '';
+      const defaultSmtpPass = process.env.SMTP_PASS || '';
       const defaultSmtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
       const defaultSmtpPort = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
-      const defaultSmtpFrom = process.env.SMTP_FROM || `ClientHub Notifications <${defaultSmtpUser}>`;
+      const defaultSmtpFrom = process.env.SMTP_FROM || (defaultSmtpUser ? `ClientHub Notifications <${defaultSmtpUser}>` : "");
 
       const existingEmailSetting = await prisma.emailScheduleSetting.findFirst();
       if (!existingEmailSetting) {
@@ -209,7 +209,7 @@ try {
             monthlyEnabled: false,
             monthlyDay: 1,
             monthlyTime: '18:00',
-            recipients: 'ellowwwteam@gmail.com, dharaneesh.s@ellowww.com',
+            recipients: process.env.REPORT_RECIPIENTS || '',
             timezone: 'Asia/Kolkata',
             smtpHost: defaultSmtpHost,
             smtpPort: defaultSmtpPort,

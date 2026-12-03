@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/server/auth';
 import { logAuditEvent } from '@/lib/server/audit';
-import { prisma } from '@/lib/prisma';
+import { findAccountSetting, upsertAccountSetting } from '@/services/accountSettings';
 import {
   DEFAULT_BACKUP_DRIVE_PATH,
   getDefaultBackupDrivePath,
@@ -48,9 +48,8 @@ export async function GET(request?: Request) {
     if (user.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }
-    const rawSettings = await prisma.screenshotSetting.findUnique({
-      where: { id: 'default-screenshot-setting' },
-    });
+    // Each account has its own screenshot settings
+    const rawSettings = await findAccountSetting('screenshot', user.accountId);
 
     const parsed = await parseBackupNotice(rawSettings?.consentNotice, user.id);
 
@@ -106,30 +105,19 @@ export async function PUT(request: Request) {
       backupDrivePath: resolvedDrivePath,
     });
 
-    const updated = await prisma.screenshotSetting.upsert({
-      where: { id: 'default-screenshot-setting' },
-      update: {
-        enabled: Boolean(enabled),
-        intervalMinutes: parsedInterval,
-        retentionDays: parsedRetention,
-        requireConsent: requireConsent ?? true,
-        consentNotice: encodedConsent,
-      },
-      create: {
-        id: 'default-screenshot-setting',
-        enabled: Boolean(enabled),
-        intervalMinutes: parsedInterval,
-        retentionDays: parsedRetention,
-        requireConsent: requireConsent ?? true,
-        consentNotice: encodedConsent,
-      },
+    const updated = await upsertAccountSetting('screenshot', user.accountId, {
+      enabled: Boolean(enabled),
+      intervalMinutes: parsedInterval,
+      retentionDays: parsedRetention,
+      requireConsent: requireConsent ?? true,
+      consentNotice: encodedConsent,
     });
 
     await logAuditEvent({
       userId: user.id,
       action: 'SCREENSHOT_SETTINGS_UPDATED',
       targetEntity: 'ScreenshotSetting',
-      targetId: 'default-screenshot-setting',
+      targetId: updated.id,
       mandatoryReason: 'Admin updated screenshot capture, retention, and Drive backup configuration',
       details: {
         enabled: updated.enabled,

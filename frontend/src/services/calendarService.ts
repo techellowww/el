@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { buildClientHubEmailHtml } from "./notificationService";
+import { buildClientHubEmailHtml, isEmailTypeEnabled } from "./notificationService";
 import { getSmtpSettings, createTransporter } from "./emailService";
 
 export interface CreateEventParams {
@@ -33,7 +33,12 @@ export function generateIcsInvite(options: {
   organizerName: string;
   organizerEmail: string;
   attendees: Array<{ email: string; name?: string | null }>;
+  method?: "REQUEST" | "CANCEL";
+  sequence?: number;
 }): string {
+  const method = options.method || "REQUEST";
+  // RFC 5545 text escaping
+  const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const formatIcsDate = (d: Date) => {
     return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   };
@@ -50,7 +55,7 @@ export function generateIcsInvite(options: {
     .join("\r\n");
 
   const descriptionParts = [
-    options.description ? options.description.replace(/\n/g, "\\n") : "",
+    options.description ? esc(options.description) : "",
     options.location ? `Meeting / Google Meet Link: ${options.location}` : "",
   ].filter(Boolean);
 
@@ -59,20 +64,20 @@ export function generateIcsInvite(options: {
     "VERSION:2.0",
     "PRODID:-//ClientHub//Agency Operations//EN",
     "CALSCALE:GREGORIAN",
-    "METHOD:REQUEST",
+    `METHOD:${method}`,
     "BEGIN:VEVENT",
     `UID:${options.uid}@clienthub.local`,
     `DTSTAMP:${dtStamp}`,
     `DTSTART:${dtStart}`,
     `DTEND:${dtEnd}`,
-    `SUMMARY:${options.title.replace(/\n/g, " ")}`,
+    `SUMMARY:${esc(options.title.replace(/\n/g, " "))}`,
     descriptionParts.length > 0 ? `DESCRIPTION:${descriptionParts.join("\\n\\n")}` : "",
     options.location ? `LOCATION:${options.location.replace(/\n/g, " ")}` : "",
     options.location ? `URL:${options.location}` : "",
     `ORGANIZER;CN=${options.organizerName}:mailto:${options.organizerEmail}`,
     attendeeLines,
-    "STATUS:CONFIRMED",
-    "SEQUENCE:0",
+    method === "CANCEL" ? "STATUS:CANCELLED" : "STATUS:CONFIRMED",
+    `SEQUENCE:${Math.max(0, Math.floor(options.sequence || 0))}`,
     "END:VEVENT",
     "END:VCALENDAR",
   ]
@@ -237,10 +242,10 @@ export async function createCalendarEvent(params: CreateEventParams) {
 
   // Configure transporter using existing SMTP settings
   let transporter: any = null;
-  let smtpFrom = "ClientHub Notifications <ellowwwteam@gmail.com>";
+  let smtpFrom = "ClientHub Notifications <no-reply@localhost>";
   let smtpInitError: string | null = null;
   try {
-    const cfg = await getSmtpSettings();
+    const cfg = await getSmtpSettings(params.accountId);
     smtpFrom = cfg.from || smtpFrom;
     if (!cfg.user || !cfg.pass) {
       smtpInitError = "SMTP user or password credentials are not configured";
@@ -277,7 +282,25 @@ export async function createCalendarEvent(params: CreateEventParams) {
       ? creator.email
       : undefined;
 
-  for (const attendee of resolvedAttendees) {
+  // RFC 5545 invite attached to every invitation email (Section: "send a .ics calendar file")
+  const icsContent = generateIcsInvite({
+    uid: event.id,
+    title: event.title,
+    description: event.description,
+    startTime: start,
+    endTime: end,
+    location: meetingLink || event.locationUrl,
+    organizerName: creator?.name || account?.name || "ClientHub",
+    organizerEmail: replyTo || creator?.email || "no-reply@localhost",
+    attendees: resolvedAttendees.map((a) => ({ email: a.email, name: a.name })),
+    method: "REQUEST",
+    sequence: 0,
+  });
+
+  // Settings → email toggles: meeting invites can be switched off for the account
+  const invitesEnabled = await isEmailTypeEnabled(params.accountId, "MEETING_INVITE");
+
+  for (const attendee of invitesEnabled ? resolvedAttendees : []) {
     const lines = [
       `Hello ${attendee.name || "there"},`,
       `You have been invited to a meeting scheduled by ${creator?.name || account?.name || "your agency"}.`,
@@ -360,13 +383,19 @@ export async function createCalendarEvent(params: CreateEventParams) {
     }
 
     try {
-      // Send clean branded HTML card WITHOUT .ics attachment so email clients (Zoho/Gmail) do not inject the calendar RSVP banner
       await transporter.sendMail({
         from: smtpFrom,
         to: attendee.email,
         replyTo,
         subject: `Meeting Invitation: ${event.title}`,
         html: emailHtml,
+        attachments: [
+          {
+            filename: "invite.ics",
+            content: icsContent,
+            contentType: "text/calendar; charset=utf-8; method=REQUEST",
+          },
+        ],
       });
 
       // Update notification status to SENT only upon successful delivery
@@ -404,3 +433,63 @@ export async function createCalendarEvent(params: CreateEventParams) {
   return { event, invitationResults };
 }
 
+
+/**
+ * Email every attendee of an event an updated invite (METHOD:REQUEST, higher SEQUENCE) or a cancellation
+ * (METHOD:CANCEL). Delivery goes through the notification queue (retries up to 3 times).
+ */
+export async function notifyEventAttendees(eventId: string, accountId: string, kind: "UPDATED" | "CANCELLED") {
+  const event = await prisma.event.findFirst({
+    where: { id: eventId, accountId },
+    include: { attendees: true, creator: { select: { name: true, email: true } } },
+  });
+  if (!event || event.attendees.length === 0) return { queued: 0 };
+  if (!(await isEmailTypeEnabled(accountId, "MEETING_INVITE"))) return { queued: 0 };
+  const account = await prisma.account.findUnique({
+    where: { id: accountId },
+    select: { name: true, replyToEmail: true },
+  });
+  const sequence = Math.max(1, Math.floor((Date.now() - event.createdAt.getTime()) / 1000));
+  const icsContent = generateIcsInvite({
+    uid: event.id,
+    title: event.title,
+    description: event.description,
+    startTime: event.startTime,
+    endTime: event.endTime,
+    location: event.locationUrl,
+    organizerName: event.creator?.name || account?.name || "ClientHub",
+    organizerEmail: account?.replyToEmail || event.creator?.email || "no-reply@localhost",
+    attendees: event.attendees.map((a: any) => ({ email: a.email, name: a.name })),
+    method: kind === "CANCELLED" ? "CANCEL" : "REQUEST",
+    sequence,
+  });
+  const when = event.startTime.toUTCString();
+  let queued = 0;
+  for (const attendee of event.attendees) {
+    await prisma.notification.create({
+      data: {
+        accountId,
+        type: kind === "CANCELLED" ? "MEETING_CANCELLED" : "MEETING_UPDATED",
+        recipientEmail: attendee.email,
+        subject: kind === "CANCELLED" ? `Meeting Cancelled: ${event.title}` : `Meeting Updated: ${event.title}`,
+        metadata: JSON.stringify({
+          heading: kind === "CANCELLED" ? `Meeting cancelled: ${event.title}` : `Meeting updated: ${event.title}`,
+          lines: [
+            `Hello ${attendee.name || "there"},`,
+            kind === "CANCELLED"
+              ? `The meeting "${event.title}" scheduled for ${when} has been cancelled.`
+              : `The meeting "${event.title}" has been updated. It is now scheduled for ${when}.`,
+            "The attached calendar file updates your calendar.",
+          ],
+          buttonText: kind === "CANCELLED" ? undefined : event.locationUrl ? "Join Meeting" : undefined,
+          buttonUrl: kind === "CANCELLED" ? undefined : event.locationUrl || undefined,
+          icsContent,
+          icsMethod: kind === "CANCELLED" ? "CANCEL" : "REQUEST",
+        }),
+        status: "QUEUED",
+      },
+    });
+    queued++;
+  }
+  return { queued };
+}

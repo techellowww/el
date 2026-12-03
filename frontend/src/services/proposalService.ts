@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { prisma } from "@/lib/db";
 import { generateSecureToken, hashToken } from "@/lib/auth";
 import { queueNotification } from "./notificationService";
@@ -148,7 +149,7 @@ Format your response with the following sections in clean HTML:
   });
 
   return {
-    contentHtml: finalHtml,
+    contentHtml: sanitizeHtml(finalHtml),
     pricingItems: params.pricingItems,
     totalCents,
     generationsRemaining: MONTHLY_LIMIT - (countThisMonth + 1),
@@ -172,7 +173,7 @@ export async function createDraftProposal(params: CreateProposalParams) {
           accountId: params.accountId,
           versionNumber: 1,
           contentJson: params.contentJson || null,
-          contentHtml: params.contentHtml || null,
+          contentHtml: params.contentHtml ? sanitizeHtml(params.contentHtml) : null,
           isLocked: false,
         },
       },
@@ -420,6 +421,7 @@ export async function signProposal(params: {
         ],
         buttonText: "View Signed Agreement",
         buttonUrl: signedLink,
+        signedProposalId: proposal.id,
       },
     });
 
@@ -444,6 +446,7 @@ export async function signProposal(params: {
           ],
           buttonText: "Review Signed Proposal",
           buttonUrl: `${appUrl}/proposals`,
+          signedProposalId: proposal.id,
         },
       });
     }
@@ -568,7 +571,11 @@ export async function getProposalByToken(rawToken: string) {
     throw new Error("Proposal not found or link has expired");
   }
 
-  return proposal;
+  // Public page: never render unsanitized HTML (covers content stored before sanitizing was added)
+  return {
+    ...proposal,
+    versions: proposal.versions.map((v: any) => ({ ...v, contentHtml: v.contentHtml ? sanitizeHtml(v.contentHtml) : v.contentHtml })),
+  };
 }
 
 /**

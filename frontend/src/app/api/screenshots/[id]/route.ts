@@ -17,8 +17,8 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const existing = await prisma.screenshotRecord.findUnique({
-      where: { id },
+    const existing = await prisma.screenshotRecord.findFirst({
+      where: { id, user: { accountId: user.accountId } },
     });
 
     if (!existing) {

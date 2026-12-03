@@ -17,11 +17,12 @@ export async function getSmtpSettings(): Promise<SmtpConfig> {
     console.warn('[getSmtpSettings DB lookup error]:', err?.message);
   }
 
-  const defaultUser = 'ellowwwteam@gmail.com';
-  const defaultPass = 'btfh oona qkht yukr';
+  // No hardcoded credentials: saved settings, else the server environment
+  const defaultUser = '';
+  const defaultPass = '';
   const defaultHost = 'smtp.gmail.com';
   const defaultPort = 587;
-  const defaultFrom = `ClientHub Notifications <${defaultUser}>`;
+  const defaultFrom = 'ClientHub Notifications <no-reply@localhost>';
 
   const host = setting?.smtpHost || process.env.SMTP_HOST || defaultHost;
   const port = setting?.smtpPort || (process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : defaultPort);

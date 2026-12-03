@@ -11816,10 +11816,12 @@ export namespace Prisma {
 
   export type TimeEntryAvgAggregateOutputType = {
     durationSeconds: number | null
+    pausedSeconds: number | null
   }
 
   export type TimeEntrySumAggregateOutputType = {
     durationSeconds: number | null
+    pausedSeconds: number | null
   }
 
   export type TimeEntryMinAggregateOutputType = {
@@ -11835,6 +11837,8 @@ export namespace Prisma {
     stoppedAt: Date | null
     durationSeconds: number | null
     isRunning: boolean | null
+    pausedAt: Date | null
+    pausedSeconds: number | null
     isLocked: boolean | null
     invoiceId: string | null
     createdAt: Date | null
@@ -11854,6 +11858,8 @@ export namespace Prisma {
     stoppedAt: Date | null
     durationSeconds: number | null
     isRunning: boolean | null
+    pausedAt: Date | null
+    pausedSeconds: number | null
     isLocked: boolean | null
     invoiceId: string | null
     createdAt: Date | null
@@ -11873,6 +11879,8 @@ export namespace Prisma {
     stoppedAt: number
     durationSeconds: number
     isRunning: number
+    pausedAt: number
+    pausedSeconds: number
     isLocked: number
     invoiceId: number
     createdAt: number
@@ -11883,10 +11891,12 @@ export namespace Prisma {
 
   export type TimeEntryAvgAggregateInputType = {
     durationSeconds?: true
+    pausedSeconds?: true
   }
 
   export type TimeEntrySumAggregateInputType = {
     durationSeconds?: true
+    pausedSeconds?: true
   }
 
   export type TimeEntryMinAggregateInputType = {
@@ -11902,6 +11912,8 @@ export namespace Prisma {
     stoppedAt?: true
     durationSeconds?: true
     isRunning?: true
+    pausedAt?: true
+    pausedSeconds?: true
     isLocked?: true
     invoiceId?: true
     createdAt?: true
@@ -11921,6 +11933,8 @@ export namespace Prisma {
     stoppedAt?: true
     durationSeconds?: true
     isRunning?: true
+    pausedAt?: true
+    pausedSeconds?: true
     isLocked?: true
     invoiceId?: true
     createdAt?: true
@@ -11940,6 +11954,8 @@ export namespace Prisma {
     stoppedAt?: true
     durationSeconds?: true
     isRunning?: true
+    pausedAt?: true
+    pausedSeconds?: true
     isLocked?: true
     invoiceId?: true
     createdAt?: true
@@ -12046,6 +12062,8 @@ export namespace Prisma {
     stoppedAt: Date | null
     durationSeconds: number
     isRunning: boolean
+    pausedAt: Date | null
+    pausedSeconds: number
     isLocked: boolean
     invoiceId: string | null
     createdAt: Date
@@ -12084,6 +12102,8 @@ export namespace Prisma {
     stoppedAt?: boolean
     durationSeconds?: boolean
     isRunning?: boolean
+    pausedAt?: boolean
+    pausedSeconds?: boolean
     isLocked?: boolean
     invoiceId?: boolean
     createdAt?: boolean
@@ -12111,6 +12131,8 @@ export namespace Prisma {
     stoppedAt?: boolean
     durationSeconds?: boolean
     isRunning?: boolean
+    pausedAt?: boolean
+    pausedSeconds?: boolean
     isLocked?: boolean
     invoiceId?: boolean
     createdAt?: boolean
@@ -12135,6 +12157,8 @@ export namespace Prisma {
     stoppedAt?: boolean
     durationSeconds?: boolean
     isRunning?: boolean
+    pausedAt?: boolean
+    pausedSeconds?: boolean
     isLocked?: boolean
     invoiceId?: boolean
     createdAt?: boolean
@@ -12159,13 +12183,15 @@ export namespace Prisma {
     stoppedAt?: boolean
     durationSeconds?: boolean
     isRunning?: boolean
+    pausedAt?: boolean
+    pausedSeconds?: boolean
     isLocked?: boolean
     invoiceId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type TimeEntryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "userId" | "projectId" | "clientId" | "description" | "deviceId" | "lastActivityAt" | "startedAt" | "stoppedAt" | "durationSeconds" | "isRunning" | "isLocked" | "invoiceId" | "createdAt" | "updatedAt", ExtArgs["result"]["timeEntry"]>
+  export type TimeEntryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "userId" | "projectId" | "clientId" | "description" | "deviceId" | "lastActivityAt" | "startedAt" | "stoppedAt" | "durationSeconds" | "isRunning" | "pausedAt" | "pausedSeconds" | "isLocked" | "invoiceId" | "createdAt" | "updatedAt", ExtArgs["result"]["timeEntry"]>
   export type TimeEntryInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
@@ -12215,6 +12241,8 @@ export namespace Prisma {
       stoppedAt: Date | null
       durationSeconds: number
       isRunning: boolean
+      pausedAt: Date | null
+      pausedSeconds: number
       isLocked: boolean
       invoiceId: string | null
       createdAt: Date
@@ -12661,6 +12689,8 @@ export namespace Prisma {
     readonly stoppedAt: FieldRef<"TimeEntry", 'DateTime'>
     readonly durationSeconds: FieldRef<"TimeEntry", 'Int'>
     readonly isRunning: FieldRef<"TimeEntry", 'Boolean'>
+    readonly pausedAt: FieldRef<"TimeEntry", 'DateTime'>
+    readonly pausedSeconds: FieldRef<"TimeEntry", 'Int'>
     readonly isLocked: FieldRef<"TimeEntry", 'Boolean'>
     readonly invoiceId: FieldRef<"TimeEntry", 'String'>
     readonly createdAt: FieldRef<"TimeEntry", 'DateTime'>
@@ -35638,6 +35668,8 @@ export namespace Prisma {
     stoppedAt: 'stoppedAt',
     durationSeconds: 'durationSeconds',
     isRunning: 'isRunning',
+    pausedAt: 'pausedAt',
+    pausedSeconds: 'pausedSeconds',
     isLocked: 'isLocked',
     invoiceId: 'invoiceId',
     createdAt: 'createdAt',
@@ -36710,6 +36742,8 @@ export namespace Prisma {
     stoppedAt?: DateTimeNullableFilter<"TimeEntry"> | Date | string | null
     durationSeconds?: IntFilter<"TimeEntry"> | number
     isRunning?: BoolFilter<"TimeEntry"> | boolean
+    pausedAt?: DateTimeNullableFilter<"TimeEntry"> | Date | string | null
+    pausedSeconds?: IntFilter<"TimeEntry"> | number
     isLocked?: BoolFilter<"TimeEntry"> | boolean
     invoiceId?: StringNullableFilter<"TimeEntry"> | string | null
     createdAt?: DateTimeFilter<"TimeEntry"> | Date | string
@@ -36736,6 +36770,8 @@ export namespace Prisma {
     stoppedAt?: SortOrderInput | SortOrder
     durationSeconds?: SortOrder
     isRunning?: SortOrder
+    pausedAt?: SortOrderInput | SortOrder
+    pausedSeconds?: SortOrder
     isLocked?: SortOrder
     invoiceId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
@@ -36765,6 +36801,8 @@ export namespace Prisma {
     stoppedAt?: DateTimeNullableFilter<"TimeEntry"> | Date | string | null
     durationSeconds?: IntFilter<"TimeEntry"> | number
     isRunning?: BoolFilter<"TimeEntry"> | boolean
+    pausedAt?: DateTimeNullableFilter<"TimeEntry"> | Date | string | null
+    pausedSeconds?: IntFilter<"TimeEntry"> | number
     isLocked?: BoolFilter<"TimeEntry"> | boolean
     invoiceId?: StringNullableFilter<"TimeEntry"> | string | null
     createdAt?: DateTimeFilter<"TimeEntry"> | Date | string
@@ -36791,6 +36829,8 @@ export namespace Prisma {
     stoppedAt?: SortOrderInput | SortOrder
     durationSeconds?: SortOrder
     isRunning?: SortOrder
+    pausedAt?: SortOrderInput | SortOrder
+    pausedSeconds?: SortOrder
     isLocked?: SortOrder
     invoiceId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
@@ -36818,6 +36858,8 @@ export namespace Prisma {
     stoppedAt?: DateTimeNullableWithAggregatesFilter<"TimeEntry"> | Date | string | null
     durationSeconds?: IntWithAggregatesFilter<"TimeEntry"> | number
     isRunning?: BoolWithAggregatesFilter<"TimeEntry"> | boolean
+    pausedAt?: DateTimeNullableWithAggregatesFilter<"TimeEntry"> | Date | string | null
+    pausedSeconds?: IntWithAggregatesFilter<"TimeEntry"> | number
     isLocked?: BoolWithAggregatesFilter<"TimeEntry"> | boolean
     invoiceId?: StringNullableWithAggregatesFilter<"TimeEntry"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"TimeEntry"> | Date | string
@@ -39270,6 +39312,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -39295,6 +39339,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -39312,6 +39358,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39337,6 +39385,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39358,6 +39408,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -39373,6 +39425,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39391,6 +39445,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -41969,6 +42025,8 @@ export namespace Prisma {
     stoppedAt?: SortOrder
     durationSeconds?: SortOrder
     isRunning?: SortOrder
+    pausedAt?: SortOrder
+    pausedSeconds?: SortOrder
     isLocked?: SortOrder
     invoiceId?: SortOrder
     createdAt?: SortOrder
@@ -41977,6 +42035,7 @@ export namespace Prisma {
 
   export type TimeEntryAvgOrderByAggregateInput = {
     durationSeconds?: SortOrder
+    pausedSeconds?: SortOrder
   }
 
   export type TimeEntryMaxOrderByAggregateInput = {
@@ -41992,6 +42051,8 @@ export namespace Prisma {
     stoppedAt?: SortOrder
     durationSeconds?: SortOrder
     isRunning?: SortOrder
+    pausedAt?: SortOrder
+    pausedSeconds?: SortOrder
     isLocked?: SortOrder
     invoiceId?: SortOrder
     createdAt?: SortOrder
@@ -42011,6 +42072,8 @@ export namespace Prisma {
     stoppedAt?: SortOrder
     durationSeconds?: SortOrder
     isRunning?: SortOrder
+    pausedAt?: SortOrder
+    pausedSeconds?: SortOrder
     isLocked?: SortOrder
     invoiceId?: SortOrder
     createdAt?: SortOrder
@@ -42019,6 +42082,7 @@ export namespace Prisma {
 
   export type TimeEntrySumOrderByAggregateInput = {
     durationSeconds?: SortOrder
+    pausedSeconds?: SortOrder
   }
 
   export type IntWithAggregatesFilter<$PrismaModel = never> = {
@@ -46426,6 +46490,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -46449,6 +46515,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -47138,6 +47206,8 @@ export namespace Prisma {
     stoppedAt?: DateTimeNullableFilter<"TimeEntry"> | Date | string | null
     durationSeconds?: IntFilter<"TimeEntry"> | number
     isRunning?: BoolFilter<"TimeEntry"> | boolean
+    pausedAt?: DateTimeNullableFilter<"TimeEntry"> | Date | string | null
+    pausedSeconds?: IntFilter<"TimeEntry"> | number
     isLocked?: BoolFilter<"TimeEntry"> | boolean
     invoiceId?: StringNullableFilter<"TimeEntry"> | string | null
     createdAt?: DateTimeFilter<"TimeEntry"> | Date | string
@@ -47666,6 +47736,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -47689,6 +47761,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -48536,6 +48610,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -48559,6 +48635,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -49283,6 +49361,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -49306,6 +49386,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -52952,6 +53034,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -52976,6 +53060,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -53341,6 +53427,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -53365,6 +53453,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -53527,6 +53617,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -53551,6 +53643,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55084,6 +55178,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -55108,6 +55204,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -55207,6 +55305,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55231,6 +55331,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55313,6 +55415,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -55729,6 +55833,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55752,6 +55858,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55772,6 +55880,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -56309,6 +56419,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -56427,6 +56539,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -56450,6 +56564,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -56470,6 +56586,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -56835,6 +56953,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -57171,6 +57291,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57194,6 +57316,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57214,6 +57338,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57242,6 +57368,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     invoiceId?: string | null
     createdAt?: Date | string
@@ -57356,6 +57484,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57379,6 +57509,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57399,6 +57531,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57880,6 +58014,8 @@ export namespace Prisma {
     stoppedAt?: Date | string | null
     durationSeconds?: number
     isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
     isLocked?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -57957,6 +58093,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -57981,6 +58119,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -58001,6 +58141,8 @@ export namespace Prisma {
     stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     durationSeconds?: IntFieldUpdateOperationsInput | number
     isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string

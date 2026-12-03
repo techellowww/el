@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
-import { requestScreenStream, isScreenStreamActive } from '@/lib/screenshotCapture';
-import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours } from "@/lib/store";
+import { useAuthStore, useTimerStore, useChatStore, formatSecondsToTimer, checkIsAfterOfficeHours, fetchTimeState } from "@/lib/store";
 import { getStageBadge } from "@/lib/utils";
+import { invoiceDueInfo } from "@/lib/invoiceDue";
 import { cachedFetch, getCachedData } from "@/lib/apiCache";
 import {
   FolderKanban,
@@ -20,6 +20,7 @@ import {
   X,
   Moon,
   RefreshCw,
+  MessageSquare,
 } from "lucide-react";
 
 function DashboardLiveTimerDigit({ fallbackBaseSeconds, hasActiveTimer }: { fallbackBaseSeconds: number; hasActiveTimer: boolean }) {
@@ -41,12 +42,13 @@ function DashboardTodayLoggedTime({ baseEntriesSeconds, hasActiveTimer }: { base
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
-  const { activeTimer, schedule, syncActiveTimer, startTimer, stopTimer, error: timerStoreError } = useTimerStore();
+  const { activeTimer, schedule, syncActiveTimer, startTimer, stopTimer } = useTimerStore();
 
   const cachedProjects = getCachedData<{ projects: any[] }>("/api/projects")?.projects;
   const [clients, setClients] = useState<any[]>(() => getCachedData<{ clients: any[] }>("/api/clients")?.clients || []);
   const [projects, setProjects] = useState<any[]>(() => cachedProjects || []);
   const [recentEntries, setRecentEntries] = useState<any[]>([]);
+  const unreadChatCount = useChatStore((st) => st.totalUnreadCount);
   const [unpaidInvoices, setUnpaidInvoices] = useState<any[]>([]);
   const [pendingProposals, setPendingProposals] = useState<any[]>(() => getCachedData<{ proposals: any[] }>("/api/proposals")?.proposals || []);
   const [failedAlerts, setFailedAlerts] = useState<any[]>([]);
@@ -76,7 +78,8 @@ export default function DashboardPage() {
         const [cData, pData, tData, iData, prData, aData] = await Promise.all([
           cachedFetch<{ clients: any[] }>("/api/clients").catch(() => ({ clients: [] })),
           cachedFetch<{ projects: any[] }>("/api/projects").catch(() => ({ projects: [] })),
-          fetch("/api/time").then((r) => (r.ok ? r.json() : { entries: [] })).catch(() => ({ entries: [] })),
+          // Shares the request the timer sync makes on page open (one GET /api/time instead of several)
+          fetchTimeState(2000).then((r) => (r.ok && r.data ? r.data : { entries: [] })),
           isAdminUser ? cachedFetch<{ invoices: any[] }>("/api/invoices?status=SENT").catch(() => ({ invoices: [] })) : Promise.resolve({ invoices: [] }),
           isAdminUser ? cachedFetch<{ proposals: any[] }>("/api/proposals?status=SENT").catch(() => ({ proposals: [] })) : Promise.resolve({ proposals: [] }),
           isAdminUser ? cachedFetch<{ alerts: any[] }>("/api/notifications/alerts").catch(() => ({ alerts: [] })) : Promise.resolve({ alerts: [] }),
@@ -89,7 +92,7 @@ export default function DashboardPage() {
           setQuickProjectId((prev) => prev || fetchedProjects[0].id);
         }
         setRecentEntries(tData.entries || []);
-        setUnpaidInvoices(iData.invoices || []);
+        setUnpaidInvoices(sortUnpaidInvoices(iData.invoices || []));
         setPendingProposals(prData.proposals || []);
         setFailedAlerts(aData.alerts || []);
       } catch (err) {
@@ -163,7 +166,12 @@ export default function DashboardPage() {
       if (ok) {
         setQuickTaskDesc("");
       } else {
-        setTimerActionError(timerStoreError || "Could not start timer. Please check office schedule or try again.");
+        // Read the store after the await: the hook value captured by this closure is stale.
+        // No error while the consent dialog is open (the start continues from there).
+        const { error: startError, consentRequest } = useTimerStore.getState();
+        if (!consentRequest) {
+          setTimerActionError(startError || "Could not start timer. Please check office schedule or try again.");
+        }
       }
     } catch (err: any) {
       setTimerActionError(err?.message || "Failed to start timer.");
@@ -179,7 +187,10 @@ export default function DashboardPage() {
       const overtime = forceOvertime !== undefined ? forceOvertime : isAfterHours;
       const ok = await startTimer(projectId, `Working on ${projectName}`, overtime);
       if (!ok) {
-        setTimerActionError(timerStoreError || `Could not start timer for ${projectName}.`);
+        const { error: startError, consentRequest } = useTimerStore.getState();
+        if (!consentRequest) {
+          setTimerActionError(startError || `Could not start timer for ${projectName}.`);
+        }
       }
     } catch (err: any) {
       setTimerActionError(err?.message || "Failed to start timer.");
@@ -192,7 +203,10 @@ export default function DashboardPage() {
     setIsStartingTimer(true);
     setTimerActionError(null);
     try {
-      await stopTimer();
+      const ok = await stopTimer();
+      if (!ok) {
+        setTimerActionError(useTimerStore.getState().error || "Could not stop the timer. It is still running - please try again.");
+      }
     } catch (err: any) {
       setTimerActionError(err?.message || "Failed to stop timer.");
     } finally {
@@ -245,11 +259,16 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between text-xs text-text-secondary">
               <span className="flex items-center gap-1.5 font-medium">
                 <Clock className="w-3.5 h-3.5 text-primary" />
-                <span>{activeTimer ? "Active Stopwatch" : "Stopwatch Status"}</span>
+                <span>{activeTimer ? (activeTimer.pausedAt ? "Paused Stopwatch" : "Active Stopwatch") : "Stopwatch Status"}</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-mono">
                 {activeTimer ? (
-                  activeTimer.isOvertime || (activeTimer.description && /\[Overtime\]/i.test(activeTimer.description)) ? (
+                  activeTimer.pausedAt ? (
+                    <span className="inline-flex items-center gap-1 text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      <span>PAUSED</span>
+                    </span>
+                  ) : activeTimer.isOvertime || (activeTimer.description && /\[Overtime\]/i.test(activeTimer.description)) ? (
                     <span className="inline-flex items-center gap-1 text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                       <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
                       <Moon className="w-3 h-3 text-amber-600" />
@@ -468,7 +487,7 @@ export default function DashboardPage() {
       )}
 
       {/* KPI Cards Grid */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 ${isAdmin ? "xl:grid-cols-5" : "xl:grid-cols-3"} gap-4`}>
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${isAdmin ? "xl:grid-cols-6" : "xl:grid-cols-4"} gap-4`}>
         {/* Clients Metric */}
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs space-y-2">
           <div className="flex items-center justify-between text-text-secondary">
@@ -539,7 +558,14 @@ export default function DashboardPage() {
               {unpaidInvoices.length}
             </div>
             <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
-              <span>Awaiting payment</span>
+              {(() => {
+                const overdueCount = unpaidInvoices.filter((inv) => invoiceDueInfo(inv).overdue).length;
+                return overdueCount > 0 ? (
+                  <span className="text-red-600 font-semibold">{overdueCount} overdue</span>
+                ) : (
+                  <span>Awaiting payment</span>
+                );
+              })()}
               <Link href="/invoices" className="text-primary hover:underline font-semibold">
                 Invoices &rarr;
               </Link>
@@ -567,6 +593,29 @@ export default function DashboardPage() {
             </p>
           </div>
         )}
+
+        {/* Unread Chat Metric (Section 9: unread count on Home) */}
+        <div data-testid="home-unread-chat" className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs space-y-2">
+          <div className="flex items-center justify-between text-text-secondary">
+            <span className={`text-xs font-semibold ${unreadChatCount > 0 ? "text-rose-600" : "text-text-secondary"}`}>
+              Unread Chat
+            </span>
+            <MessageSquare className={`w-4 h-4 ${unreadChatCount > 0 ? "text-rose-600" : "text-slate-400"}`} />
+          </div>
+          <div className={`text-2xl font-bold ${unreadChatCount > 0 ? "text-rose-600" : "text-text-primary"}`}>
+            {unreadChatCount}
+          </div>
+          <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+            <span>Messages waiting</span>
+            <button
+              type="button"
+              onClick={() => useChatStore.getState().setIsOpen(true)}
+              className="text-primary hover:underline font-semibold cursor-pointer"
+            >
+              Open chat &rarr;
+            </button>
+          </p>
+        </div>
       </div>
 
       {/* Error Alert Banner */}
@@ -639,7 +688,16 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right shrink-0">
                       <span className="font-mono font-bold text-slate-900">${(inv.totalCents / 100).toFixed(2)}</span>
-                      <span className="text-amber-600 font-semibold block text-[10px]">Due {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "Upon Receipt"}</span>
+                      {(() => {
+                        const info = invoiceDueInfo(inv);
+                        return info.overdue ? (
+                          <span className="text-red-600 font-semibold block text-[10px]">
+                            Overdue {info.daysOverdue} day{info.daysOverdue === 1 ? "" : "s"}
+                          </span>
+                        ) : (
+                          <span className="text-amber-600 font-semibold block text-[10px]">Due {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "Upon Receipt"}</span>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}
@@ -845,4 +903,13 @@ export default function DashboardPage() {
       </div>
     </div>
   );
+}
+
+// Most overdue first, then the soonest due, so the invoices that need chasing are at the top.
+function sortUnpaidInvoices(invoices: any[]) {
+  const key = (inv: any) => {
+    const info = invoiceDueInfo(inv);
+    return info.due ? info.due.getTime() : Number.MAX_SAFE_INTEGER;
+  };
+  return [...invoices].sort((a, b) => key(a) - key(b));
 }

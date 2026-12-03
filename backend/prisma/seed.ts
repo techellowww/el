@@ -370,11 +370,11 @@ async function main() {
   });
 
   // 13. Seed Default Email & SMTP Schedule Settings
-  const defaultSmtpUser = process.env.SMTP_USER || "ellowwwteam@gmail.com";
-  const defaultSmtpPass = process.env.SMTP_PASS || "btfh oona qkht yukr";
+  const defaultSmtpUser = process.env.SMTP_USER || "";
+  const defaultSmtpPass = process.env.SMTP_PASS || "";
   const defaultSmtpHost = process.env.SMTP_HOST || "smtp.gmail.com";
   const defaultSmtpPort = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
-  const defaultSmtpFrom = process.env.SMTP_FROM || `ClientHub Notifications <${defaultSmtpUser}>`;
+  const defaultSmtpFrom = process.env.SMTP_FROM || (defaultSmtpUser ? `ClientHub Notifications <${defaultSmtpUser}>` : "");
 
   const existingEmailSetting = await prisma.emailScheduleSetting.findFirst();
   if (!existingEmailSetting) {
@@ -393,7 +393,7 @@ async function main() {
         monthlyEnabled: false,
         monthlyDay: 1,
         monthlyTime: "18:00",
-        recipients: "ellowwwteam@gmail.com, dharaneesh.s@ellowww.com",
+        recipients: process.env.REPORT_RECIPIENTS || "",
         timezone: "Asia/Kolkata",
         smtpHost: defaultSmtpHost,
         smtpPort: defaultSmtpPort,

@@ -1,12 +1,19 @@
 import { prisma } from "@/lib/db";
 import { queueNotification, processNotificationQueue } from "./notificationService";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const INVOICE_PRE_DUE_MS = 2 * DAY_MS;
+const INVOICE_OVERDUE_GRACE_MS = 3 * DAY_MS;
+const INVOICE_OVERDUE_INTERVAL_MS = 7 * DAY_MS;
+const INVOICE_MAX_OVERDUE_REMINDERS = 3;
+
 export async function runClientHubBackgroundJobs() {
   const results = {
     expiredProposals: 0,
     proposalReminders: 0,
     invoiceReminders: 0,
     retainerWarnings: 0,
+    unreadChatEmails: 0,
     queueResult: null as any,
   };
 
@@ -28,7 +35,8 @@ export async function runClientHubBackgroundJobs() {
     console.error("[Job: expirePastProposals error]:", err.message);
   }
 
-  // 2. Proposal Reminders (3 days and 7 days after sending, if not signed, Section 8)
+  // 2. Proposal Reminders: 3 days and 7 days after sending, while not signed (Section 8).
+  //    Only SENT proposals are considered, so reminders stop as soon as it is signed, declined or expired.
   try {
     const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -45,165 +53,62 @@ export async function runClientHubBackgroundJobs() {
     });
 
     for (const prop of pendingProposals) {
-      if (!prop.tokenHash || !prop.client?.email) continue;
-      // Check if reminder was already queued recently
-      const alreadySent = await prisma.notification.findFirst({
+      if (!prop.client?.email || !prop.sentAt) continue;
+      // Reminders already sent for this proposal since it was (last) sent
+      const sentReminders = await prisma.notification.count({
         where: {
           accountId: prop.accountId,
           type: "PROPOSAL_REMINDER",
-          recipientEmail: prop.client.email,
-          createdAt: { gte: sevenDaysAgo },
+          metadata: { contains: `"proposalId":"${prop.id}"` },
+          createdAt: { gte: prop.sentAt },
         },
       });
+      const due = sentReminders === 0 || (sentReminders === 1 && prop.sentAt <= sevenDaysAgo);
+      if (!due) continue;
 
-      if (!alreadySent) {
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-        await queueNotification({
-          accountId: prop.accountId,
-          type: "PROPOSAL_REMINDER",
-          recipientEmail: prop.client.email,
-          subject: `Reminder: Proposal awaiting your review - ${prop.title}`,
-          metadata: {
-            heading: `Reminder: ${prop.title}`,
-            lines: [
-              `Hello ${prop.client.name},`,
-              `This is a friendly reminder that the project proposal "${prop.title}" from ${prop.account.name} is awaiting your signature.`,
-              `Please use the secure link below to review and sign or decline at your convenience.`,
-            ],
-            buttonText: "Review Proposal",
-            buttonUrl: `${appUrl}/proposal/${prop.tokenHash}`,
-          },
-        });
-        results.proposalReminders++;
-      }
+      await queueNotification({
+        accountId: prop.accountId,
+        type: "PROPOSAL_REMINDER",
+        recipientEmail: prop.client.email,
+        subject: `Reminder: Proposal awaiting your review - ${prop.title}`,
+        metadata: {
+          proposalId: prop.id,
+          heading: `Reminder: ${prop.title}`,
+          lines: [
+            `Hello ${prop.client.name},`,
+            `This is a friendly reminder that a proposal from ${prop.account.name} is awaiting your review.`,
+            "Please open it with the private link in the original proposal email to sign or decline.",
+          ],
+        },
+      });
+      results.proposalReminders++;
     }
   } catch (err: any) {
     console.error("[Job: proposalReminders error]:", err.message);
   }
 
-  // 3. Invoice Reminders (before due date and after it, if unpaid, Section 8)
+  // 3. Invoice reminders before and after the due date (Section 8)
   try {
-    const unpaidInvoices = await prisma.invoice.findMany({
-      where: {
-        status: "SENT",
-        dueDate: { not: null },
-      },
-      include: {
-        client: true,
-        account: true,
-      },
-    });
-
-    for (const inv of unpaidInvoices) {
-      if (!inv.tokenHash || !inv.client?.email || !inv.dueDate) continue;
-
-      const diffDays = Math.ceil((new Date(inv.dueDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-      // Send reminder if 2 days before due date or overdue by 1+ days
-      const shouldRemind = diffDays <= 2;
-
-      if (shouldRemind) {
-        const recentReminder = await prisma.notification.findFirst({
-          where: {
-            accountId: inv.accountId,
-            type: "INVOICE_REMINDER",
-            recipientEmail: inv.client.email,
-            createdAt: { gte: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000) },
-          },
-        });
-
-        if (!recentReminder) {
-          const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-          const isOverdue = diffDays < 0;
-          await queueNotification({
-            accountId: inv.accountId,
-            type: "INVOICE_REMINDER",
-            recipientEmail: inv.client.email,
-            subject: `${isOverdue ? "Overdue" : "Upcoming"} Invoice Reminder: ${inv.invoiceNumberDisplay || "Invoice"}`,
-            metadata: {
-              heading: isOverdue ? "Invoice Payment Overdue" : "Invoice Due Soon",
-              lines: [
-                `Hello ${inv.client.name},`,
-                `This is a reminder regarding invoice ${inv.invoiceNumberDisplay || ""} from ${inv.account.name}.`,
-                isOverdue
-                  ? `This invoice was due on ${new Date(inv.dueDate).toLocaleDateString()}. Please process payment at your earliest convenience.`
-                  : `This invoice is due on ${new Date(inv.dueDate).toLocaleDateString()}.`,
-              ],
-              buttonText: "View Invoice",
-              buttonUrl: `${appUrl}/invoice/${inv.tokenHash}`,
-            },
-          });
-          results.invoiceReminders++;
-        }
-      }
-    }
+    results.invoiceReminders = await queueInvoiceReminders(now);
   } catch (err: any) {
     console.error("[Job: invoiceReminders error]:", err.message);
   }
 
-  // 4. Retainer Warning: Warn owner when project hours reach 80% and 100% (Section 8 & 10)
+  // 4. Retainer warnings at 80% and 100% (Sections 8 & 10)
   try {
-    const activeProjects = await prisma.project.findMany({
-      where: {
-        budgetHours: { gt: 0 },
-      },
-      include: {
-        client: true,
-        account: true,
-        timeEntries: { select: { durationSeconds: true } },
-      },
-    });
-
-    for (const proj of activeProjects) {
-      if (!proj.budgetHours) continue;
-      const totalHours =
-        proj.timeEntries.reduce((sum: number, e: any) => sum + (e.durationSeconds || 0), 0) / 3600;
-
-      const pct = (totalHours / proj.budgetHours) * 100;
-      if (pct >= 80) {
-        const threshold = pct >= 100 ? "100%" : "80%";
-        const alreadyWarned = await prisma.notification.findFirst({
-          where: {
-            accountId: proj.accountId,
-            type: `RETAINER_WARNING_${threshold}_${proj.id}`,
-            createdAt: { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) },
-          },
-        });
-
-        if (!alreadyWarned) {
-          const adminUser = await prisma.user.findFirst({
-            where: { accountId: proj.accountId, role: "ADMIN" },
-            select: { email: true },
-          });
-
-          if (adminUser?.email) {
-            const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-            await queueNotification({
-              accountId: proj.accountId,
-              type: `RETAINER_WARNING_${threshold}_${proj.id}`,
-              recipientEmail: adminUser.email,
-              subject: `Retainer Warning: ${proj.name} reached ${threshold} of budget`,
-              metadata: {
-                heading: `Retainer Alert: ${proj.name} (${threshold})`,
-                lines: [
-                  `Attention Agency Owner: Project "${proj.name}" for client "${proj.client.name}" has utilized ${totalHours.toFixed(1)} of ${proj.budgetHours} allocated budget hours (${Math.round(pct)}%).`,
-                  pct >= 100
-                    ? "The allocated retainer budget has been fully consumed. Further hours will exceed the agreed scope."
-                    : "The retainer is approaching capacity. Consider reviewing deliverables with the client.",
-                ],
-                buttonText: "Review Project Hours",
-                buttonUrl: `${appUrl}/projects`,
-              },
-            });
-            results.retainerWarnings++;
-          }
-        }
-      }
-    }
+    results.retainerWarnings = await queueRetainerWarnings();
   } catch (err: any) {
     console.error("[Job: retainerWarnings error]:", err.message);
   }
 
-  // 5. Process queued notifications and retry failed emails
+  // 5. Unread client chat: email the assigned staff (and admins) when a client message is still unread after 10 minutes
+  try {
+    results.unreadChatEmails = await queueUnreadClientChatEmails(now);
+  } catch (err: any) {
+    console.error("[Job: unreadChatEmails error]:", err.message);
+  }
+
+  // 6. Process queued notifications and retry failed emails
   try {
     results.queueResult = await processNotificationQueue();
   } catch (err: any) {
@@ -213,3 +118,247 @@ export async function runClientHubBackgroundJobs() {
   return results;
 }
 
+
+// 3. Invoice Reminders: before the due date and after it, while unpaid (Section 8).
+//    Only SENT invoices are considered, so reminders stop as soon as it is paid or voided.
+//    Schedule: one reminder 2 days before the due date, then up to 3 overdue reminders a week apart,
+//    the first 3 days after the due date. An "Upon receipt" invoice (no due date) is due the day it is sent.
+export async function queueInvoiceReminders(now: Date, accountId?: string): Promise<number> {
+  let queued = 0;
+  const unpaidInvoices = await prisma.invoice.findMany({
+    where: { status: "SENT", ...(accountId ? { accountId } : {}) },
+    include: { client: true, account: true },
+  });
+
+  for (const inv of unpaidInvoices) {
+    if (!inv.client?.email || !inv.sentAt) continue;
+    const due = inv.dueDate ? new Date(inv.dueDate) : new Date(inv.sentAt);
+    const msToDue = due.getTime() - now.getTime();
+    if (msToDue > INVOICE_PRE_DUE_MS) continue;
+
+    const previous = await prisma.notification.findMany({
+      where: {
+        accountId: inv.accountId,
+        type: "INVOICE_REMINDER",
+        metadata: { contains: `"invoiceId":"${inv.id}"` },
+        createdAt: { gte: inv.sentAt },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+
+    const isOverdue = msToDue < 0;
+    if (!isOverdue) {
+      if (previous.length > 0) continue; // the single "due soon" reminder was already sent
+    } else {
+      if (-msToDue < INVOICE_OVERDUE_GRACE_MS) continue;
+      // Only overdue reminders count here; the earlier "due soon" one does not delay the first overdue reminder
+      const overdueSent = previous.filter((n: any) => n.createdAt > due);
+      if (overdueSent.length >= INVOICE_MAX_OVERDUE_REMINDERS) continue;
+      if (overdueSent[0] && now.getTime() - overdueSent[0].createdAt.getTime() < INVOICE_OVERDUE_INTERVAL_MS) continue;
+    }
+
+    const record = await queueNotification({
+      accountId: inv.accountId,
+      type: "INVOICE_REMINDER",
+      recipientEmail: inv.client.email,
+      subject: `${isOverdue ? "Overdue" : "Upcoming"} Invoice Reminder: ${inv.invoiceNumberDisplay || "Invoice"}`,
+      metadata: {
+        invoiceId: inv.id,
+        stage: isOverdue ? "OVERDUE" : "DUE_SOON",
+        heading: isOverdue ? "Invoice Payment Overdue" : "Invoice Due Soon",
+        lines: [
+          `Hello ${inv.client.name},`,
+          `This is a reminder regarding invoice ${inv.invoiceNumberDisplay || ""} from ${inv.account.name}.`,
+          isOverdue ? "This invoice is past its due date." : "This invoice is due soon.",
+          "Please open it with the private link in the original invoice email.",
+        ],
+      },
+    });
+    if (record) queued++;
+  }
+  return queued;
+}
+
+// 4. Retainer Warning: Warn owner when project hours reach 80% and 100% (Section 8 & 10).
+//    Each threshold is emailed once per project; it is not repeated while the project stays above it.
+export async function queueRetainerWarnings(accountId?: string): Promise<number> {
+  let queued = 0;
+  const activeProjects = await prisma.project.findMany({
+    where: {
+      budgetHours: { gt: 0 },
+      ...(accountId ? { accountId } : {}),
+    },
+    include: {
+      client: true,
+      account: true,
+      timeEntries: { select: { durationSeconds: true } },
+    },
+  });
+
+  for (const proj of activeProjects) {
+    if (!proj.budgetHours) continue;
+    const totalHours =
+      proj.timeEntries.reduce((sum: number, e: any) => sum + (e.durationSeconds || 0), 0) / 3600;
+
+    const pct = (totalHours / proj.budgetHours) * 100;
+    if (pct >= 80) {
+      const threshold = pct >= 100 ? "100%" : "80%";
+      const alreadyWarned = await prisma.notification.findFirst({
+        where: {
+          accountId: proj.accountId,
+          type: `RETAINER_WARNING_${threshold}_${proj.id}`,
+        },
+      });
+
+      if (!alreadyWarned) {
+        const adminUser = await prisma.user.findFirst({
+          where: { accountId: proj.accountId, role: "ADMIN" },
+          select: { email: true },
+        });
+
+        if (adminUser?.email) {
+          const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+          const record = await queueNotification({
+            accountId: proj.accountId,
+            type: `RETAINER_WARNING_${threshold}_${proj.id}`,
+            recipientEmail: adminUser.email,
+            subject: `Retainer Warning: ${proj.name} reached ${threshold} of budget`,
+            metadata: {
+              heading: `Retainer Alert: ${proj.name} (${threshold})`,
+              lines: [
+                `Attention Agency Owner: Project "${proj.name}" for client "${proj.client.name}" has utilized ${totalHours.toFixed(1)} of ${proj.budgetHours} allocated budget hours (${Math.round(pct)}%).`,
+                pct >= 100
+                  ? "The allocated retainer budget has been fully consumed. Further hours will exceed the agreed scope."
+                  : "The retainer is approaching capacity. Consider reviewing deliverables with the client.",
+              ],
+              buttonText: "Review Project Hours",
+              buttonUrl: `${appUrl}/projects`,
+            },
+          });
+          if (record) queued++;
+        }
+      }
+    }
+  }
+  return queued;
+}
+
+const UNREAD_CHAT_DELAY_MS = 10 * 60 * 1000;
+const UNREAD_CHAT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
+async function queueUnreadClientChatEmails(now: Date): Promise<number> {
+  // Client chats only: the internal "General Team" channel and internal notes are never emailed (Section 9)
+  const pending = await prisma.message.findMany({
+    where: {
+      isInternalNote: false,
+      isDeleted: false,
+      client: { OR: [{ company: null }, { company: { not: "__INTERNAL_GENERAL_TEAM__" } }] },
+      createdAt: { lte: new Date(now.getTime() - UNREAD_CHAT_DELAY_MS), gte: new Date(now.getTime() - UNREAD_CHAT_LOOKBACK_MS) },
+    },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, accountId: true, clientId: true, createdAt: true, senderType: true, senderUserId: true },
+  });
+  if (pending.length === 0) return 0;
+
+  const byClient = new Map<string, typeof pending>();
+  for (const m of pending) {
+    const list = byClient.get(m.clientId) || [];
+    list.push(m);
+    byClient.set(m.clientId, list);
+  }
+
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  let queued = 0;
+  for (const [clientId, messages] of byClient) {
+    const accountId = messages[0].accountId;
+    const client = await prisma.client.findFirst({
+      where: { id: clientId, accountId },
+      select: { name: true, email: true, assignments: { select: { userId: true } } },
+    });
+    if (!client) continue;
+    const type = `CHAT_UNREAD_${clientId}`;
+
+    // Staff (assigned employees and admins): messages from the client or from a teammate, unread after 10 minutes
+    const staff = await prisma.user.findMany({
+      where: {
+        accountId,
+        isActive: true,
+        OR: [{ role: "ADMIN" }, { id: { in: client.assignments.map((a: any) => a.userId) } }],
+      },
+      select: { id: true, name: true, email: true },
+    });
+    const reads = await prisma.messageRead.findMany({
+      where: { clientId, userId: { in: staff.map((u: any) => u.id) } },
+      select: { userId: true, lastReadAt: true },
+    });
+    const readAt = new Map(reads.map((r: any) => [r.userId, r.lastReadAt as Date]));
+
+    for (const member of staff) {
+      if (!member.email) continue;
+      const lastRead = readAt.get(member.id);
+      const firstUnread = messages.find(
+        (m: any) => m.senderUserId !== member.id && (!lastRead || m.createdAt > lastRead)
+      );
+      if (!firstUnread) continue;
+      const alreadyNotified = await prisma.notification.findFirst({
+        where: { accountId, type, recipientEmail: member.email, createdAt: { gte: firstUnread.createdAt } },
+        select: { id: true },
+      });
+      if (alreadyNotified) continue;
+      const record = await queueNotification({
+        accountId,
+        type,
+        recipientEmail: member.email,
+        subject: `New chat message: ${client.name}`,
+        metadata: {
+          heading: `New message in the ${client.name} chat`,
+          lines: [
+            `Hello ${member.name || "there"},`,
+            `There is a new message in the ${client.name} chat that has not been read for 10 minutes.`,
+            "Open ClientHub to read and reply.",
+          ],
+          buttonText: "Open Chat",
+          buttonUrl: `${appUrl}/clients`,
+        },
+      });
+      if (record) queued++;
+    }
+
+    // Client: team replies the client has not read within 10 minutes (read = opened the chat on the portal)
+    if (client.email) {
+      const clientRead = await prisma.messageRead.findFirst({
+        where: { clientId, isClient: true, userId: null },
+        select: { lastReadAt: true },
+      });
+      const firstUnreadTeam = messages.find(
+        (m: any) => m.senderType === "TEAM" && (!clientRead || m.createdAt > clientRead.lastReadAt)
+      );
+      if (firstUnreadTeam) {
+        const alreadyNotified = await prisma.notification.findFirst({
+          where: { accountId, type, recipientEmail: client.email.trim().toLowerCase(), createdAt: { gte: firstUnreadTeam.createdAt } },
+          select: { id: true },
+        });
+        if (!alreadyNotified) {
+          // The raw portal token is never stored (only its hash), so the email points to the client's existing link
+          const record = await queueNotification({
+            accountId,
+            type,
+            recipientEmail: client.email,
+            subject: "You have a new message",
+            metadata: {
+              heading: "You have a new message",
+              lines: [
+                `Hello ${client.name},`,
+                "Your project team has sent you a new message.",
+                "Open your private client link and go to Team Chat to read it.",
+              ],
+            },
+          });
+          if (record) queued++;
+        }
+      }
+    }
+  }
+  return queued;
+}

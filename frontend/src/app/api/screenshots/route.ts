@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/server/auth';
 import { logAuditEvent } from '@/lib/server/audit';
 import { prisma } from '@/lib/prisma';
+import { findAccountSetting } from '@/services/accountSettings';
 
 export async function GET(request: Request) {
   try {
@@ -22,6 +23,8 @@ export async function GET(request: Request) {
     const offset = Math.max(0, parseInt(searchParams.get('offset') || '0', 10));
 
     const andConditions: any[] = [
+      // Only screenshots of users in the admin's own account
+      { user: { accountId: user.accountId } },
       { imageUrl: { not: '' } },
       {
         OR: [
@@ -122,9 +125,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const settings = await prisma.screenshotSetting.findUnique({
-      where: { id: 'default-screenshot-setting' },
-    });
+    const settings = await findAccountSetting('screenshot', user.accountId);
 
     if (!settings?.enabled) {
       return NextResponse.json({ error: 'Screenshot capture is currently disabled in system settings.' }, { status: 400 });
@@ -141,14 +142,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Active timer entry ID is required' }, { status: 400 });
     }
 
-    const runningEntry = await prisma.timeEntry.findUnique({
-      where: { id: timeEntryId },
+    const runningEntry = await prisma.timeEntry.findFirst({
+      where: { id: timeEntryId, accountId: user.accountId },
     });
 
     const isOwner = runningEntry && runningEntry.userId === user.id;
     const isAdmin = user.role === 'ADMIN';
 
-    if (!runningEntry || (!isOwner && !isAdmin) || (!runningEntry.isRunning && (runningEntry as any).status !== 'RUNNING')) {
+    if (!runningEntry || (!isOwner && !isAdmin) || (!runningEntry.isRunning && (runningEntry as any).status !== 'RUNNING') || (runningEntry as any).pausedAt) {
       return NextResponse.json({ error: 'Screenshot must belong to an active running timer' }, { status: 400 });
     }
 
@@ -186,6 +187,7 @@ export async function POST(request: Request) {
     } else {
       record = await prisma.screenshotRecord.create({
         data: {
+          accountId: user.accountId,
           userId: runningEntry.userId,
           timeEntryId: timeEntryId || null,
           imageUrl,
@@ -229,7 +231,7 @@ export async function DELETE(request: Request) {
 
     if (idsList && idsList.length > 0) {
       const recordsToUpdate = await prisma.screenshotRecord.findMany({
-        where: { id: { in: idsList } },
+        where: { id: { in: idsList }, user: { accountId: user.accountId } },
         select: { id: true, metadata: true },
       });
 
@@ -270,6 +272,7 @@ export async function DELETE(request: Request) {
 
     if (all === true || all === 'true') {
       const recordsToUpdate = await prisma.screenshotRecord.findMany({
+        where: { user: { accountId: user.accountId } },
         select: { id: true, metadata: true },
       });
 
@@ -324,6 +327,7 @@ export async function DELETE(request: Request) {
       }
 
       const rangeWhere: Record<string, unknown> = {
+        user: { accountId: user.accountId },
         capturedAt: {
           gte: start,
           lte: end,

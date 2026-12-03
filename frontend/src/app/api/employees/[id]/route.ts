@@ -3,6 +3,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { requireAdmin } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { computeActiveSeconds } from "@/services/timerEngine";
+import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 
 // PATCH /api/employees/[id]
 export async function PATCH(
@@ -40,17 +42,22 @@ export async function PATCH(
 
   // If employee is being deactivated, stop any running timer they currently have
   if (isActive === false) {
-    await prisma.timeEntry.updateMany({
-      where: {
-        accountId: session.accountId,
-        userId: id,
-        isRunning: true,
-      },
-      data: {
-        isRunning: false,
-        stoppedAt: new Date(),
-      },
+    // Finalize the running timer with its tracked duration (pause-aware), as a normal stop would
+    const running = await prisma.timeEntry.findMany({
+      where: { accountId: session.accountId, userId: id, isRunning: true },
     });
+    for (const entry of running) {
+      const stoppedAt = (entry as any).pausedAt ? new Date((entry as any).pausedAt) : new Date();
+      await prisma.timeEntry.updateMany({
+        where: { id: entry.id, isRunning: true },
+        data: {
+          isRunning: false,
+          stoppedAt,
+          pausedAt: null,
+          durationSeconds: computeActiveSeconds(entry as any, stoppedAt),
+        } as any,
+      });
+    }
   }
 
   // Update user
@@ -74,6 +81,19 @@ export async function PATCH(
 
   // If assignedClientIds is provided, sync client assignments
   if (Array.isArray(assignedClientIds)) {
+    // Only clients of this account can be assigned
+    const requestedClientIds = assignedClientIds.filter((c: unknown): c is string => typeof c === "string");
+    const validClients = await prisma.client.findMany({
+      where: { accountId: session.accountId, id: { in: requestedClientIds } },
+      select: { id: true },
+    });
+    const validClientIds = validClients.map((c: any) => c.id);
+    const previous = await prisma.clientAssignment.findMany({
+      where: { accountId: session.accountId, userId: id },
+      select: { clientId: true, userId: true },
+    });
+    const assignmentsBefore = new Set<string>(previous.map((p: any) => `${p.clientId}:${p.userId}`));
+
     // Delete existing assignments
     await prisma.clientAssignment.deleteMany({
       where: {
@@ -83,15 +103,26 @@ export async function PATCH(
     });
 
     // Create new assignments
-    if (assignedClientIds.length > 0) {
+    if (validClientIds.length > 0) {
       await prisma.clientAssignment.createMany({
-        data: assignedClientIds.map((clientId: string) => ({
+        data: validClientIds.map((clientId: string) => ({
           accountId: session.accountId,
           clientId,
           userId: id,
         })),
         skipDuplicates: true,
       });
+    }
+
+    try {
+      await notifyNewClientAssignments({
+        accountId: session.accountId,
+        before: assignmentsBefore,
+        after: validClientIds.map((clientId: string) => ({ clientId, userId: id })),
+        assignedByUserId: session.userId,
+      });
+    } catch (err: any) {
+      console.warn("[Assignment notification error]:", err?.message);
     }
   }
 

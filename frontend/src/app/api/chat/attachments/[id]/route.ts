@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
+import { decodeStoredAttachment } from "@/services/chatShared";
+
+// GET /api/chat/attachments/:id -> download a chat attachment (staff session, same account, assigned client)
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getSessionUser(request);
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+
+  const message = await prisma.message.findFirst({
+    where: { id, accountId: session.accountId, isDeleted: false },
+    select: { clientId: true, attachmentUrl: true, attachmentName: true, client: { select: { company: true } } },
+  });
+  if (!message?.attachmentUrl) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (session.role === "EMPLOYEE" && message.client?.company !== "__INTERNAL_GENERAL_TEAM__") {
+    const assignment = await prisma.clientAssignment.findUnique({
+      where: { clientId_userId: { clientId: message.clientId, userId: session.userId } },
+    });
+    if (!assignment) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const file = decodeStoredAttachment(message.attachmentUrl);
+  if (!file) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const name = (message.attachmentName || "attachment").replace(/[^\w.\- ]/g, "_");
+  return new NextResponse(new Uint8Array(file.bytes), {
+    headers: {
+      "Content-Type": file.mimeType,
+      "Content-Length": String(file.bytes.length),
+      "Content-Disposition": `attachment; filename="${name}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

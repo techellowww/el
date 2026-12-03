@@ -17,6 +17,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await sendCustomDateRangeReportEmail({
+      accountId: user!.accountId,
       startDate,
       endDate,
       recipients,

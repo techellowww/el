@@ -1,9 +1,54 @@
 import cron from 'node-cron';
-import { enforceGlobalOfficeCutoffs } from './timerEngine';
-import { processScheduledEmailDispatch } from './emailService';
-import { processAutomatedScreenshotsForRunningTimers, cleanupOldScreenshots } from './screenshotGenerator';
+import crypto from 'crypto';
+import { cleanupOldScreenshots } from './screenshotGenerator';
 
 let isSchedulerInitialized = false;
+
+/**
+ * Secret for server-to-server calls into the Next.js app. Must match the frontend's getInternalApiSecret():
+ * INTERNAL_API_SECRET / CRON_SECRET if set, otherwise HMAC-SHA256(JWT_SECRET, "el-internal-api-v1").
+ */
+function getInternalApiSecret(): string | null {
+  const explicit = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
+  if (explicit && explicit.trim()) return explicit.trim();
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret) return null;
+  return crypto.createHmac('sha256', jwtSecret).update('el-internal-api-v1').digest('hex');
+}
+
+let lastBackgroundWarning = 0;
+
+/**
+ * One tick of the app's background work. All of it runs inside the Next.js app (single source of truth):
+ * heartbeat-timeout finalization of timers, per-account office closing cutoffs (pause-aware),
+ * per-account scheduled report emails, proposal/invoice reminders, retainer warnings and the email queue.
+ */
+async function runAppBackgroundJobs() {
+  const secret = getInternalApiSecret();
+  if (!secret) {
+    if (Date.now() - lastBackgroundWarning > 10 * 60 * 1000) {
+      lastBackgroundWarning = Date.now();
+      console.warn('[Scheduler] JWT_SECRET / INTERNAL_API_SECRET is not set: background jobs cannot be authorized.');
+    }
+    return;
+  }
+  const clientUrl = process.env.CLIENT_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  try {
+    const res = await fetch(`${clientUrl}/api/background/run`, {
+      method: 'POST',
+      headers: { 'x-internal-secret': secret },
+    });
+    if (!res.ok && Date.now() - lastBackgroundWarning > 10 * 60 * 1000) {
+      lastBackgroundWarning = Date.now();
+      console.warn(`[Scheduler] Background run returned HTTP ${res.status}`);
+    }
+  } catch (err: any) {
+    if (Date.now() - lastBackgroundWarning > 10 * 60 * 1000) {
+      lastBackgroundWarning = Date.now();
+      console.warn('[Scheduler] Background run request failed:', err?.message);
+    }
+  }
+}
 
 export function initBackgroundScheduler() {
   if (isSchedulerInitialized) return;
@@ -11,31 +56,14 @@ export function initBackgroundScheduler() {
 
   console.log('⏰ Initializing EL App background worker & scheduler...');
 
-  // 1. Check office closing auto-cutoffs every minute
-  cron.schedule('* * * * *', async () => {
-    try {
-      const res = await enforceGlobalOfficeCutoffs();
-      if (res.processed > 0) {
-        console.log(`[Scheduler] Enforced office closing cutoff on ${res.processed} timers.`);
-      }
-    } catch (err) {
-      console.error('[Scheduler] Office cutoff check failed:', err);
-    }
+  // 1. Timers (stale heartbeat + office cutoff), report emails and ClientHub jobs: every minute
+  cron.schedule('* * * * *', () => {
+    runAppBackgroundJobs();
   });
 
-  // 2. Automated screenshot captures for running active timers every minute
-  cron.schedule('* * * * *', async () => {
-    try {
-      const res = await processAutomatedScreenshotsForRunningTimers();
-      if (res.createdScreenshots > 0) {
-        console.log(`📸 [Scheduler] Captured ${res.createdScreenshots} interval screenshots for active timers.`);
-      }
-    } catch (err) {
-      console.error('[Scheduler] Automated screenshot check failed:', err);
-    }
-  });
-
-  // 3. Automated screenshot retention cleanup every hour
+  // 2. Screenshot retention cleanup every hour.
+  // (Screenshots are only ever captured from the employee's real shared screen in the browser;
+  //  the server no longer generates placeholder images.)
   cron.schedule('0 * * * *', async () => {
     try {
       const res = await cleanupOldScreenshots();
@@ -49,31 +77,6 @@ export function initBackgroundScheduler() {
 
   // Run cleanup once on startup as well
   cleanupOldScreenshots().catch((err) => console.error('[Startup] Cleanup error:', err));
-
-  // 4. Check scheduled email dispatches every minute (Daily, Weekly, Monthly with deduplication)
-  cron.schedule('* * * * *', async () => {
-    try {
-      const res = await processScheduledEmailDispatch();
-      if (res.dispatched) {
-        console.log(`📧 [Scheduler] Dispatched ${res.type} report email successfully to:`, res.recipients);
-      }
-    } catch (err) {
-      console.error('[Scheduler] Email schedule check failed:', err);
-    }
-  });
-
-  // Check email schedule on startup as well
-  processScheduledEmailDispatch().catch((err) => console.error('[Startup] Email dispatch check error:', err));
-
-  // 5. ClientHub Background Jobs: Proposals, Reminders, Retries, Retainer Warnings (Section 10)
-  cron.schedule('* * * * *', async () => {
-    try {
-      const clientUrl = process.env.CLIENT_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-      await fetch(`${clientUrl}/api/background/run`, { method: 'POST' }).catch(() => null);
-    } catch (err: any) {
-      console.warn('[Scheduler] ClientHub background job tick error:', err.message);
-    }
-  });
 
   console.log('✅ Background scheduler registered.');
 }

@@ -99,9 +99,12 @@ export async function sendInvoice(invoiceId: string, accountId: string, userId?:
       throw new Error(`Cannot send an invoice with status ${invoice.status}`);
     }
 
-    // Determine sequential gapless invoice number if not already assigned
+    // Determine sequential gapless invoice number if not already assigned.
+    // A per-account advisory lock (held until this transaction ends) makes two concurrent sends
+    // take numbers one after the other instead of both reading the same "highest" number.
     let invoiceNumber = invoice.invoiceNumber;
     if (!invoiceNumber) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invoice-number:" + accountId}))`;
       const highest = await tx.invoice.findFirst({
         where: { accountId, invoiceNumber: { not: null } },
         orderBy: { invoiceNumber: "desc" },

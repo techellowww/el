@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Send,
   Loader2,
+  Paperclip,
 } from "lucide-react";
 import { getStageBadge } from "@/lib/utils";
 
@@ -32,6 +33,16 @@ export default function ClientPortalPage({
   const [chatInput, setChatInput] = useState("");
   const [sendingMsg, setSendingMsg] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [chatFile, setChatFile] = useState<File | null>(null);
+  const chatFileRef = React.useRef<HTMLInputElement>(null);
+  const [chatProjectId, setChatProjectId] = useState("");
+  // Messages count as read by the client only while the chat tab is open
+  const chatTabOpenRef = React.useRef(false);
+  useEffect(() => {
+    chatTabOpenRef.current = activeTab === "CHAT";
+    if (activeTab === "CHAT") loadChatMessages();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   const loadPortalData = async () => {
     try {
@@ -48,7 +59,7 @@ export default function ClientPortalPage({
 
   const loadChatMessages = async () => {
     try {
-      const res = await fetch(`/api/portal/${token}/chat`);
+      const res = await fetch(`/api/portal/${token}/chat${chatTabOpenRef.current && !document.hidden ? "?read=1" : ""}`);
       if (res.ok) {
         const data = await res.json();
         setChatMessages(data.messages || []);
@@ -67,22 +78,36 @@ export default function ClientPortalPage({
 
   const handleSendChatMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim()) return;
+    if (!chatInput.trim() && !chatFile) return;
 
     setSendingMsg(true);
     setChatError(null);
 
     try {
+      let attachmentUrl: string | undefined;
+      let attachmentName: string | undefined;
+      if (chatFile) {
+        if (chatFile.size > 10 * 1024 * 1024) throw new Error("File attachment exceeds 10 MB limit.");
+        attachmentUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Could not read the file"));
+          reader.readAsDataURL(chatFile);
+        });
+        attachmentName = chatFile.name;
+      }
       const res = await fetch(`/api/portal/${token}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: chatInput.trim() }),
+        body: JSON.stringify({ content: chatInput.trim(), attachmentUrl, attachmentName, projectId: chatProjectId || undefined }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send message");
 
       setChatInput("");
+      setChatFile(null);
+      if (chatFileRef.current) chatFileRef.current.value = "";
       loadChatMessages();
     } catch (err: any) {
       setChatError(err.message || "Failed to send message");
@@ -435,6 +460,17 @@ export default function ClientPortalPage({
                         }`}
                       >
                         {m.content}
+                        {m.attachmentUrl && (
+                          <a
+                            href={m.attachmentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`mt-1.5 flex items-center gap-1.5 underline ${isClient ? "text-white" : "text-blue-700"}`}
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            {m.attachmentName || "Attachment"}
+                          </a>
+                        )}
                       </div>
                     </div>
                   );
@@ -447,7 +483,64 @@ export default function ClientPortalPage({
             )}
 
             {/* Message Input */}
+            {chatFile && (
+              <div className="px-4 pt-2 text-[11px] text-slate-600 flex items-center gap-1.5">
+                <Paperclip className="w-3 h-3" /> {chatFile.name}
+                <button
+                  type="button"
+                  className="ml-1 underline cursor-pointer"
+                  onClick={() => {
+                    setChatFile(null);
+                    if (chatFileRef.current) chatFileRef.current.value = "";
+                  }}
+                >
+                  remove
+                </button>
+              </div>
+            )}
+            {projects.length > 0 && (
+              <div className="px-4 pt-2 flex items-center gap-2 text-[11px] text-slate-600">
+                <label htmlFor="portal-chat-project">About:</label>
+                <select
+                  id="portal-chat-project"
+                  value={chatProjectId}
+                  onChange={(e) => setChatProjectId(e.target.value)}
+                  className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] text-slate-900"
+                >
+                  <option value="">General (no specific project)</option>
+                  {projects.map((p: any) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <form onSubmit={handleSendChatMessage} className="p-3 border-t border-slate-200 flex items-center gap-2">
+              <input
+                ref={chatFileRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  if (file && file.size > 10 * 1024 * 1024) {
+                    setChatError("File attachment exceeds 10 MB limit.");
+                    e.target.value = "";
+                    return;
+                  }
+                  setChatError(null);
+                  setChatFile(file);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => chatFileRef.current?.click()}
+                className="p-2 rounded-xl border border-slate-300 text-slate-500 hover:text-blue-600 cursor-pointer"
+                title="Attach a file (max 10 MB)"
+                aria-label="Attach a file"
+              >
+                <Paperclip className="w-3.5 h-3.5" />
+              </button>
               <input
                 type="text"
                 placeholder="Type your message to the agency..."
@@ -457,7 +550,7 @@ export default function ClientPortalPage({
               />
               <button
                 type="submit"
-                disabled={sendingMsg || !chatInput.trim()}
+                disabled={sendingMsg || (!chatInput.trim() && !chatFile)}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
               >
                 {sendingMsg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}

@@ -9,7 +9,8 @@ export async function GET(
   const { token } = await params;
 
   try {
-    const data = await getClientMessages(token);
+    const markRead = new URL(request.url).searchParams.get("read") === "1";
+    const data = await getClientMessages(token, { markRead });
     return NextResponse.json(data);
   } catch (err: any) {
     return NextResponse.json(
@@ -39,7 +40,7 @@ export async function POST(
 
     const result = await postClientMessage({
       portalToken: token,
-      content: content || attachmentName || "Attachment",
+      content: typeof content === "string" ? content : "",
       projectId,
       attachmentUrl,
       attachmentName,
@@ -49,9 +50,10 @@ export async function POST(
     return NextResponse.json(result);
   } catch (err: any) {
     console.error("Client chat error:", err);
+    const status = err?.status === 429 ? 429 : err?.status === 404 || err?.name === "NotFoundError" ? 404 : 400;
     return NextResponse.json(
       { error: err.message || "Failed to deliver message" },
-      { status: 400 }
+      { status }
     );
   }
 }

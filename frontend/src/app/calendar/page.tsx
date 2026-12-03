@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { EditEventModal } from "@/components/EditEventModal";
 import { useAuthStore } from "@/lib/store";
 import { TimePicker12h } from "@/components/TimePicker12h";
 import { cachedFetch, invalidateApiCache } from "@/lib/apiCache";
@@ -12,6 +13,7 @@ import {
   Video,
   CheckCircle2,
   Trash2,
+  Pencil,
   X,
   Loader2,
   AlertCircle,
@@ -23,6 +25,7 @@ export default function CalendarPage() {
   const isAdmin = user?.role === "ADMIN";
 
   const [events, setEvents] = useState<any[]>([]);
+  const [editingEvent, setEditingEvent] = useState<any | null>(null);
   const [clients, setClients] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -252,10 +255,14 @@ export default function CalendarPage() {
   };
 
   const handleDeleteEvent = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this event?")) return;
+    if (!confirm("Delete this event? Attendees of an upcoming event receive a cancellation email.")) return;
     try {
       const res = await fetch(`/api/events/${id}`, { method: "DELETE" });
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.notified) {
+          setSuccessMsg(`Event removed. Cancellation sent to ${data.notified} attendee${data.notified === 1 ? "" : "s"}.`);
+        }
         invalidateApiCache("/api/events");
         fetchEvents(true);
       }
@@ -266,6 +273,18 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {editingEvent && (
+        <EditEventModal
+          event={editingEvent}
+          onClose={() => setEditingEvent(null)}
+          onSaved={(message) => {
+            setEditingEvent(null);
+            setSuccessMsg(message);
+            invalidateApiCache("/api/events");
+            fetchEvents(true);
+          }}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -313,6 +332,8 @@ export default function CalendarPage() {
               const start = new Date(event.startTime);
               const end = new Date(event.endTime);
               const isPast = end < new Date();
+              // Only an Admin or the person who created the event can change or remove it (same rule as the API)
+              const canManage = user?.role === "ADMIN" || event.createdById === user?.id;
 
               return (
                 <div
@@ -335,6 +356,19 @@ export default function CalendarPage() {
                       )}
                     </div>
 
+                    <div className="flex items-center gap-1">
+                    {!isPast && canManage && (
+                      <button
+                        onClick={() => setEditingEvent(event)}
+                        className="p-1.5 text-slate-400 hover:text-primary rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                        title="Edit event"
+                        aria-label="Edit event"
+                        data-testid={`edit-event-${event.id}`}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    )}
+                    {canManage && (
                     <button
                       onClick={() => handleDeleteEvent(event.id)}
                       className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-slate-50 transition cursor-pointer"
@@ -342,6 +376,8 @@ export default function CalendarPage() {
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
+                    )}
+                    </div>
                   </div>
 
                   {event.description && <p className="text-xs text-slate-600 leading-relaxed">{event.description}</p>}

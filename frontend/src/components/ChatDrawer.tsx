@@ -15,6 +15,7 @@ import {
   Trash2,
   Circle,
   RefreshCw,
+  Paperclip,
 } from 'lucide-react';
 
 interface ChatUser {
@@ -37,6 +38,10 @@ interface MessageItem {
   sender: ChatUser;
   isEdited: boolean;
   isDeleted: boolean;
+  isInternalNote?: boolean;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  attachmentSize?: number | null;
   createdAt: string;
 }
 
@@ -53,6 +58,29 @@ interface ConversationItem {
 }
 
 const CHAT_SERVER_URL = process.env.NEXT_PUBLIC_CHAT_SERVER_URL || 'http://localhost:5001';
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const EDIT_WINDOW_MS = 5 * 60 * 1000;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Could not read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Short-lived token for the chat socket (the session cookie itself is httpOnly and never exposed to JS). */
+async function fetchSocketToken(): Promise<string | null> {
+  try {
+    const res = await fetch('/api/chat/socket-token', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.token === 'string' ? data.token : null;
+  } catch {
+    return null;
+  }
+}
 
 function playNotificationTone() {
   try {
@@ -75,8 +103,7 @@ function playNotificationTone() {
 }
 
 export function ChatDrawer() {
-  const { user, token, fetchUser } = useAuthStore();
-  const tokenFetchAttemptedRef = useRef(false);
+  const { user } = useAuthStore();
   const {
     isOpen,
     setIsOpen,
@@ -99,6 +126,13 @@ export function ChatDrawer() {
   const [typingUsers, setTypingUsers] = useState<{ [userId: string]: string }>({});
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState('');
+  const [isInternalNote, setIsInternalNote] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Latest conversation list for socket handlers (avoids a stale closure from the connect callback)
+  const conversationsRef = useRef<ConversationItem[]>([]);
 
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -251,8 +285,12 @@ export function ChatDrawer() {
       fetchConversationsHttp();
     }
 
-    // Sync every 15 seconds
+    // Sync every 15 seconds while the live connection is down. While the socket is connected it already
+    // pushes new messages, so this fallback only runs once a minute (fewer requests for every signed-in user).
+    let lastSync = Date.now();
     const interval = setInterval(() => {
+      if (socketRef.current?.connected && Date.now() - lastSync < 60000) return;
+      lastSync = Date.now();
       fetchUnreadCounts();
       if (isOpenRef.current) {
         fetchConversationsHttp();
@@ -286,15 +324,9 @@ export function ChatDrawer() {
     scrollToBottom();
   }, [messages]);
 
-  // If user is authenticated but token not yet in store, fetch it once
   useEffect(() => {
-    if (user && !token && !tokenFetchAttemptedRef.current) {
-      tokenFetchAttemptedRef.current = true;
-      fetchUser();
-    } else if (!user) {
-      tokenFetchAttemptedRef.current = false;
-    }
-  }, [user, token, fetchUser]);
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   // Connect to dedicated Socket.IO chat server
   const connectSocket = useCallback(() => {
@@ -323,7 +355,10 @@ export function ChatDrawer() {
     setIsConnecting(true);
 
     const socket = io(CHAT_SERVER_URL, {
-      auth: token ? { token } : {},
+      // A fresh short-lived socket token is fetched for every (re)connection attempt
+      auth: (cb: (data: object) => void) => {
+        fetchSocketToken().then((t) => cb(t ? { token: t } : {}));
+      },
       withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 15,
@@ -337,6 +372,15 @@ export function ChatDrawer() {
       setIsConnected(true);
       setIsConnecting(false);
       useChatStore.getState().setIsConnected(true);
+      // After a (re)connect, rejoin the open channel and reload its history so nothing missed while offline is lost
+      if (activeConvIdRef.current) {
+        const convId = activeConvIdRef.current;
+        socket.emit('join_room', { conversationId: convId }, (res: any) => {
+          if (res?.success && Array.isArray(res.messages) && activeConvIdRef.current === convId) {
+            setMessages(res.messages);
+          }
+        });
+      }
       // Fetch available conversations and initial unread counts
       socket.emit('get_conversations', (res: any) => {
         if (res?.success && res.conversations) {
@@ -415,8 +459,10 @@ export function ChatDrawer() {
     socket.on('new_message', (data: { conversationId: string; message: MessageItem }) => {
       // Permission check: employees only process messages for general or assigned conversations
       if (user?.role === 'EMPLOYEE' && data.conversationId !== 'general') {
-        const isPermitted = conversations.some((c) => c.id === data.conversationId);
+        const isPermitted = conversationsRef.current.some((c) => c.id === data.conversationId);
         if (!isPermitted) {
+          // The list may be out of date (e.g. newly assigned client): refresh it instead of dropping silently
+          socketRef.current?.emit('get_conversations');
           return;
         }
       }
@@ -488,7 +534,7 @@ export function ChatDrawer() {
         setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
       }
     });
-  }, [user, token, incrementUnreadForConv, setAllUnreadCounts, setActiveConvId]);
+  }, [user, incrementUnreadForConv, setAllUnreadCounts, setActiveConvId]);
 
   useEffect(() => {
     connectSocket();
@@ -526,10 +572,21 @@ export function ChatDrawer() {
     setTypingUsers({});
   }, [activeConvId, fetchMessagesHttp, markConversationRead]);
 
+  const appendSentMessage = (message: MessageItem) => {
+    setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === message.conversationId
+          ? { ...c, lastMessage: message, totalMessages: c.totalMessages + 1, updatedAt: message.createdAt }
+          : c
+      )
+    );
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     const content = inputContent.trim();
-    if (!content || !activeConvId) return;
+    if ((!content && !pendingFile) || !activeConvId || isSending) return;
 
     // Staff/Employee check: ensure staff can only send to assigned client channels or general
     if (user?.role === 'EMPLOYEE' && activeConvId !== 'general') {
@@ -537,52 +594,57 @@ export function ChatDrawer() {
       if (!isPermitted) return;
     }
 
-    setInputContent('');
+    setChatError(null);
+    const internal = activeConvId !== 'general' && isInternalNote;
 
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('send_message', {
-        conversationId: activeConvId,
-        content,
-      });
-
-      // Stop typing indicator
-      socketRef.current.emit('typing', {
-        conversationId: activeConvId,
-        isTyping: false,
-      });
-    } else {
-      // HTTP fallback for serverless deployments
-      try {
-        const res = await fetch('/api/chat/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            conversationId: activeConvId,
-            content,
-          }),
-        });
-        const data = await res.json();
-        if (data?.success && data.message) {
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === data.message.id)) return prev;
-            return [...prev, data.message];
-          });
-          setConversations((prev) =>
-            prev.map((c) =>
-              c.id === activeConvId
-                ? {
-                    ...c,
-                    lastMessage: data.message,
-                    totalMessages: c.totalMessages + 1,
-                    updatedAt: data.message.createdAt,
-                  }
-                : c
-            )
-          );
+    if (socketRef.current?.connected && !pendingFile) {
+      setInputContent('');
+      socketRef.current.emit(
+        'send_message',
+        { conversationId: activeConvId, content, isInternalNote: internal },
+        (res: any) => {
+          if (res && res.success === false) {
+            setChatError(res.error || 'Message could not be sent.');
+            setInputContent((prev) => prev || content);
+          }
         }
-      } catch (err) {
-        console.error('[Chat send message error]:', err);
+      );
+      socketRef.current.emit('typing', { conversationId: activeConvId, isTyping: false });
+      return;
+    }
+
+    // HTTP path: file attachments, and the fallback when the socket is offline
+    setIsSending(true);
+    try {
+      let attachmentUrl: string | undefined;
+      let attachmentName: string | undefined;
+      if (pendingFile) {
+        if (pendingFile.size > MAX_ATTACHMENT_BYTES) {
+          setChatError('File attachment exceeds 10 MB limit.');
+          return;
+        }
+        attachmentUrl = await readFileAsDataUrl(pendingFile);
+        attachmentName = pendingFile.name;
       }
+      const res = await fetch('/api/chat/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversationId: activeConvId, content, attachmentUrl, attachmentName, isInternalNote: internal }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data.message) {
+        setChatError(data?.error || 'Message could not be sent.');
+        return;
+      }
+      setInputContent('');
+      setPendingFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      appendSentMessage(data.message);
+    } catch (err) {
+      console.error('[Chat send message error]:', err);
+      setChatError('Message could not be sent. Check your connection and try again.');
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -610,9 +672,8 @@ export function ChatDrawer() {
     if (!trimmed) return;
 
     if (socketRef.current?.connected) {
-      socketRef.current.emit('edit_message', {
-        messageId,
-        newContent: trimmed,
+      socketRef.current.emit('edit_message', { messageId, newContent: trimmed }, (res: any) => {
+        if (res && res.success === false) setChatError(res.error || 'Message could not be edited.');
       });
     } else {
       try {
@@ -625,6 +686,9 @@ export function ChatDrawer() {
           setMessages((prev) =>
             prev.map((m) => (m.id === messageId ? { ...m, content: trimmed, message: trimmed, isEdited: true } : m))
           );
+        } else {
+          const data = await res.json().catch(() => ({}));
+          setChatError(data?.error || 'Message could not be edited.');
         }
       } catch (err) {
         console.error('[Chat edit message error]:', err);
@@ -877,6 +941,11 @@ export function ChatDrawer() {
                         })}
                       </span>
                       {msg.isEdited && <span className="text-[10px] text-text-secondary">(edited)</span>}
+                      {msg.isInternalNote && (
+                        <span className="text-[9px] px-1.5 rounded font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300">
+                          Internal note
+                        </span>
+                      )}
                     </div>
 
                     <div
@@ -918,6 +987,18 @@ export function ChatDrawer() {
                       ) : (
                         <>
                           <p className="whitespace-pre-wrap break-words">{msg.content || msg.message}</p>
+                          {msg.attachmentUrl && (
+                            <a
+                              href={msg.attachmentUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] underline ${isMine ? 'text-white' : 'text-primary'}`}
+                            >
+                              <Paperclip className="w-3 h-3" />
+                              {msg.attachmentName || 'Attachment'}
+                              {msg.attachmentSize ? ` (${Math.max(1, Math.round(msg.attachmentSize / 1024))} KB)` : ''}
+                            </a>
+                          )}
 
                           {/* Quick Message Actions */}
                           {(isMine || user.role === 'ADMIN') && (
@@ -926,7 +1007,7 @@ export function ChatDrawer() {
                                 isMine ? '-left-16' : '-right-16'
                               }`}
                             >
-                              {isMine && (
+                              {isMine && Date.now() - new Date(msg.createdAt).getTime() < EDIT_WINDOW_MS && (
                                 <button
                                   onClick={() => {
                                     setEditingMessageId(msg.id);
@@ -971,7 +1052,74 @@ export function ChatDrawer() {
 
           {/* Message Input Box */}
           <div className="p-4 bg-white border-t border-border shrink-0">
+            {chatError && (
+              <div role="alert" className="mb-2 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-[11px] text-red-800 flex items-center justify-between gap-2">
+                <span>{chatError}</span>
+                <button type="button" onClick={() => setChatError(null)} className="cursor-pointer" aria-label="Dismiss">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+            {(pendingFile || (activeConvId && activeConvId !== 'general')) && (
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-text-secondary">
+                {pendingFile ? (
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Paperclip className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{pendingFile.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      className="cursor-pointer"
+                      aria-label="Remove attachment"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {activeConvId && activeConvId !== 'general' && (
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none shrink-0" title="Internal notes are visible to your team only, never to the client">
+                    <input
+                      type="checkbox"
+                      checked={isInternalNote}
+                      onChange={(e) => setIsInternalNote(e.target.checked)}
+                      className="accent-amber-600"
+                    />
+                    Internal note
+                  </label>
+                )}
+              </div>
+            )}
             <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  if (file && file.size > MAX_ATTACHMENT_BYTES) {
+                    setChatError('File attachment exceeds 10 MB limit.');
+                    e.target.value = '';
+                    return;
+                  }
+                  setChatError(null);
+                  setPendingFile(file);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={!activeConvId || isSending}
+                className="w-10 h-10 rounded-xl border border-border text-text-secondary hover:text-primary hover:border-primary disabled:opacity-50 flex items-center justify-center transition cursor-pointer shrink-0"
+                title="Attach a file (max 10 MB)"
+                aria-label="Attach a file"
+              >
+                <Paperclip className="w-4 h-4" />
+              </button>
               <input
                 type="text"
                 value={inputContent}
@@ -986,7 +1134,7 @@ export function ChatDrawer() {
               />
               <button
                 type="submit"
-                disabled={!inputContent.trim() || !activeConvId}
+                disabled={(!inputContent.trim() && !pendingFile) || !activeConvId || isSending}
                 className="w-10 h-10 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-white flex items-center justify-center transition shadow-sm cursor-pointer shrink-0"
               >
                 <Send className="w-4 h-4" />

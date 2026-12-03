@@ -237,7 +237,7 @@ export async function createCalendarEvent(params: CreateEventParams) {
 
   // Configure transporter using existing SMTP settings
   let transporter: any = null;
-  let smtpFrom = "ClientHub Notifications <ellowwwteam@gmail.com>";
+  let smtpFrom = "ClientHub Notifications <no-reply@localhost>";
   let smtpInitError: string | null = null;
   try {
     const cfg = await getSmtpSettings();

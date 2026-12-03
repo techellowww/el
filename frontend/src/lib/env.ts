@@ -26,10 +26,7 @@ export const env = {
 
   get JWT_SECRET(): string {
     if (!isServer) return '';
-    return (
-      process.env.JWT_SECRET ||
-      'el_app_super_secure_jwt_secret_key_2026_xyz_production_ready'
-    );
+    return process.env.JWT_SECRET || ''; // no hardcoded fallback: a missing secret must fail closed
   },
 
   get APP_TIMEZONE(): string {

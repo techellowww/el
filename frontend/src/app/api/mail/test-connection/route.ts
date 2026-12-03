@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const { host, port, user: smtpUser, pass } = body || {};
 
-    const result = await testSmtpConnection({ host, port, user: smtpUser, pass });
+    const result = await testSmtpConnection({ host, port, user: smtpUser, pass }, user!.accountId);
     if (result.success) {
       return NextResponse.json({ success: true, message: result.message });
     } else {

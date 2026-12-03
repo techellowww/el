@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { requestScreenStream, stopScreenStream, isScreenStreamActive, checkScreenFrameChanged } from './screenshotCapture';
+import { requestScreenStream, stopScreenStream, isScreenStreamActive, getActiveScreenStream } from './screenshotCapture';
 import { getClientDeviceId } from './deviceId';
 
 export interface AgencyBranding {
@@ -35,6 +35,10 @@ export interface ActiveTimerData {
   classification: string;
   deviceId?: string | null;
   lastActivityAt?: string | null;
+  /** Set while the session is paused (page reload or screen share ended); paused time is never counted. */
+  pausedAt?: string | null;
+  /** Total seconds of earlier pauses in this session. */
+  pausedSeconds?: number;
   notes?: string | null;
   description?: string | null;
   project: {
@@ -146,13 +150,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
   logout: async () => {
-    // 1. Immediately flag logging out and clear session so no workspace loading screen displays
-    set({ isLoggingOut: true, user: null, token: null, isLoading: false });
-
-    // 2. Stop active timer if any
+    // 1. Stop the active timer first (server-confirmed, at most a few seconds) so it is not left running
     try {
-      useTimerStore.getState().stopTimer('User signed out');
+      if (useTimerStore.getState().activeTimer) {
+        await Promise.race([
+          useTimerStore.getState().stopTimer('User signed out'),
+          new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      }
     } catch {}
+
+    // 2. Flag logging out and clear session so no workspace loading screen displays
+    set({ isLoggingOut: true, user: null, token: null, isLoading: false });
 
     // 3. Clear auth cookies via API with keepalive so request completes
     try {
@@ -173,6 +182,12 @@ export interface ScreenshotSettingData {
   consentNotice: string;
 }
 
+export interface PendingTimerStart {
+  projectId?: string;
+  notes?: string;
+  isOvertimeOrDuration?: boolean | number;
+}
+
 interface TimerState {
   activeTimer: ActiveTimerData | null;
   elapsedSeconds: number;
@@ -182,211 +197,451 @@ interface TimerState {
   screenshotSetting: ScreenshotSettingData | null;
   isLoading: boolean;
   error: string | null;
+  /** Informational message (e.g. the server finalized the timer after the connection was lost). */
+  notice: string | null;
+  /** Set when a start is waiting for the screen-capture consent dialog. */
+  consentRequest: PendingTimerStart | null;
   syncActiveTimer: () => Promise<void>;
   startTimer: (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number) => Promise<boolean>;
+  confirmConsentAndStart: () => Promise<boolean>;
+  cancelConsent: () => void;
   stopTimer: (notes?: string, stoppedAt?: string | Date) => Promise<boolean>;
+  pauseTimer: (reason: string, at?: Date) => Promise<boolean>;
+  resumeTimer: () => Promise<boolean>;
+  sendHeartbeat: () => Promise<void>;
+  clearTimerMessages: () => void;
   tick: () => void;
 }
 
-export const useTimerStore = create<TimerState>((set, get) => ({
-  activeTimer: null,
-  elapsedSeconds: 0,
-  serverOffset: 0,
-  schedule: null,
-  isOutsideHours: false,
-  screenshotSetting: null,
-  isLoading: false,
-  error: null,
+const SCREEN_SHARE_REQUIRED_MESSAGE =
+  'Screen sharing is required to track time. The timer was not started because screen sharing was declined, cancelled or failed.';
 
-  syncActiveTimer: async () => {
+function consentStorageKey(userId?: string | null) {
+  return `el_screen_consent_${userId || 'anon'}`;
+}
+
+function hasScreenConsent(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return localStorage.getItem(consentStorageKey(useAuthStore.getState().user?.id)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function clearTimerSessionKeys(timerId?: string | null) {
+  if (typeof window === 'undefined' || !timerId) return;
+  try {
+    sessionStorage.removeItem(`el_timer_prompted_${timerId}`);
+    sessionStorage.removeItem(`el_screenshare_recovered_${timerId}`);
+    sessionStorage.removeItem(`el_screenshot_milestone_${timerId}`);
+    sessionStorage.removeItem(`el_screenshare_active_${timerId}`);
+    sessionStorage.removeItem(`el_screenshare_dismissed_${timerId}`);
+  } catch {}
+}
+
+/** Tracked seconds for a timer: paused time (current and past pauses) never counts. */
+export function computeTimerElapsedSeconds(timer: ActiveTimerData | null, nowMs: number): number {
+  if (!timer) return 0;
+  const startMs = new Date(timer.startTime).getTime();
+  const endMs = timer.pausedAt ? Math.min(nowMs, new Date(timer.pausedAt).getTime()) : nowMs;
+  return Math.max(0, Math.floor((endMs - startMs) / 1000) - (timer.pausedSeconds || 0));
+}
+
+function mapServerTimer(t: any, fallbackOvertime = false): ActiveTimerData {
+  const isTimerOvertime = Boolean(fallbackOvertime || (t.description && /\[Overtime\]/i.test(t.description)));
+  return {
+    id: t.id,
+    projectId: t.projectId,
+    startTime: t.startedAt,
+    status: t.pausedAt ? 'PAUSED' : 'RUNNING',
+    isOutsideHours: isTimerOvertime,
+    isOvertime: isTimerOvertime,
+    classification: isTimerOvertime ? 'OVERTIME' : 'PROJECT_TRACKING',
+    deviceId: t.deviceId || null,
+    lastActivityAt: t.lastActivityAt || null,
+    pausedAt: t.pausedAt || null,
+    pausedSeconds: t.pausedSeconds || 0,
+    project: t.project,
+    description: t.description,
+  };
+}
+
+function serverOffsetFrom(serverNow?: string): number {
+  if (!serverNow) return 0;
+  const parsed = Date.parse(serverNow);
+  return isNaN(parsed) ? 0 : parsed - Date.now();
+}
+
+// ---- Shared GET /api/time ----
+// Home, the app shell and the 30s sync all ask for the same timer state when a page opens. Concurrent
+// requests share one network call, and a result a couple of seconds old is reused. Any change to the
+// timer (start/stop/pause/resume/heartbeat) clears it first, so a stale state can never be reused.
+type TimeStateResult = { ok: boolean; data?: any };
+let timeStateGeneration = 0;
+let timeStateInFlight: { gen: number; promise: Promise<TimeStateResult> } | null = null;
+let timeStateCache: { gen: number; at: number; result: TimeStateResult } | null = null;
+
+export function invalidateTimeState() {
+  timeStateGeneration++;
+  timeStateInFlight = null;
+  timeStateCache = null;
+}
+
+/** GET /api/time. maxAgeMs = 0 always asks the server again (used where a fresh answer is required). */
+export function fetchTimeState(maxAgeMs = 0): Promise<TimeStateResult> {
+  const gen = timeStateGeneration;
+  if (maxAgeMs > 0) {
+    if (timeStateCache && timeStateCache.gen === gen && Date.now() - timeStateCache.at <= maxAgeMs) {
+      return Promise.resolve(timeStateCache.result);
+    }
+    if (timeStateInFlight && timeStateInFlight.gen === gen) return timeStateInFlight.promise;
+  }
+  const entry: { gen: number; promise: Promise<TimeStateResult> } = { gen, promise: Promise.resolve({ ok: false }) };
+  entry.promise = (async (): Promise<TimeStateResult> => {
     try {
-      const res = await fetch('/api/time');
-      if (res.ok) {
-        const data = await res.json();
-        const schedule = data.schedule || get().schedule || null;
-        const screenshotSetting = data.screenshotSetting || null;
-        if (data.activeTimer) {
-          if (typeof window !== 'undefined') {
-            try {
-              sessionStorage.setItem(`el_timer_prompted_${data.activeTimer.id}`, 'true');
-              sessionStorage.setItem(`el_screenshare_recovered_${data.activeTimer.id}`, 'true');
-            } catch {}
-          }
-          const startMs = new Date(data.activeTimer.startedAt).getTime();
-          const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
-          const isTimerOvertime = Boolean(
-            data.activeTimer.description && /\[Overtime\]/i.test(data.activeTimer.description)
-          );
-          set({
-            activeTimer: {
-              id: data.activeTimer.id,
-              projectId: data.activeTimer.projectId,
-              startTime: data.activeTimer.startedAt,
-              status: 'RUNNING',
-              isOutsideHours: isTimerOvertime,
-              isOvertime: isTimerOvertime,
-              classification: isTimerOvertime ? 'OVERTIME' : 'PROJECT_TRACKING',
-              deviceId: data.activeTimer.deviceId || null,
-              lastActivityAt: data.activeTimer.lastActivityAt || null,
-              project: data.activeTimer.project,
-              description: data.activeTimer.description,
-            },
-            elapsedSeconds: elapsed,
-            serverOffset: 0,
-            schedule,
-            isOutsideHours: isTimerOvertime,
-            screenshotSetting,
-            error: null,
-          });
-        } else {
-          set({
-            activeTimer: null,
-            elapsedSeconds: 0,
-            schedule,
-            isOutsideHours: false,
-            screenshotSetting,
-            error: null,
-          });
-        }
-      }
-    } catch (err) {
-      console.error('Failed to sync active timer:', err);
+      const res = await fetch('/api/time', { cache: 'no-store' });
+      if (!res.ok) return { ok: false };
+      const result = { ok: true, data: await res.json() };
+      if (gen === timeStateGeneration) timeStateCache = { gen, at: Date.now(), result };
+      return result;
+    } catch {
+      return { ok: false };
+    } finally {
+      if (timeStateInFlight === entry) timeStateInFlight = null;
     }
-  },
+  })();
+  timeStateInFlight = entry;
+  return entry.promise;
+}
 
-  startTimer: async (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number) => {
-    if (typeof window !== 'undefined' && !isScreenStreamActive()) {
+/** Every timer change goes through here so the shared GET state is dropped first. */
+function postTime(init: RequestInit) {
+  invalidateTimeState();
+  return fetch('/api/time', init);
+}
+
+export const useTimerStore = create<TimerState>((set, get) => {
+  /** Apply the server's view of the active timer. Server state is authoritative. */
+  const applyServerTimer = (serverTimer: any | null, extra: { serverNow?: string; schedule?: any; screenshotSetting?: any } = {}) => {
+    const previous = get().activeTimer;
+    const schedule = extra.schedule !== undefined ? extra.schedule || get().schedule || null : get().schedule;
+    const screenshotSetting = extra.screenshotSetting !== undefined ? extra.screenshotSetting || null : get().screenshotSetting;
+    const serverOffset = extra.serverNow ? serverOffsetFrom(extra.serverNow) : get().serverOffset;
+
+    if (!serverTimer) {
+      if (previous) {
+        // The server finished this session (heartbeat timeout, office cutoff, other device). Release the share.
+        set({ activeTimer: null, elapsedSeconds: 0, isOutsideHours: false, schedule, screenshotSetting, serverOffset });
+        clearTimerSessionKeys(previous.id);
+        if (isScreenStreamActive()) stopScreenStream();
+      } else {
+        set({ schedule, screenshotSetting, serverOffset });
+      }
+      return;
+    }
+
+    const mapped = mapServerTimer(serverTimer, previous?.id === serverTimer.id ? Boolean(previous?.isOvertime) : false);
+    if (previous && previous.id === serverTimer.id && previous.targetDuration) {
+      mapped.targetDuration = previous.targetDuration;
+    }
+    set({
+      activeTimer: mapped,
+      elapsedSeconds: computeTimerElapsedSeconds(mapped, Date.now() + serverOffset),
+      isOutsideHours: Boolean(mapped.isOvertime),
+      schedule,
+      screenshotSetting,
+      serverOffset,
+    });
+  };
+
+  const markLocallyStopped = () => {
+    const current = get().activeTimer;
+    // Clear state first so the "stream ended" listener does not try to pause a finished timer
+    set({ activeTimer: null, elapsedSeconds: 0, isLoading: false, error: null });
+    clearTimerSessionKeys(current?.id);
+    stopScreenStream();
+  };
+
+  const fetchServerState = (maxAgeMs = 0) => fetchTimeState(maxAgeMs);
+
+  const doStart = async ({ projectId, notes, isOvertimeOrDuration }: PendingTimerStart): Promise<boolean> => {
+    set({ isLoading: true, error: null, notice: null });
+
+    // 1. Screen sharing must be established BEFORE anything is recorded on the server.
+    //    Declined, cancelled or failed requests all return null and nothing is created.
+    let stream = isScreenStreamActive() ? getActiveScreenStream() : null;
+    if (!stream) {
       try {
-        await requestScreenStream();
-      } catch (err) {
-        console.warn('[ScreenCapture] Screen share prompt dismissed:', err);
+        stream = await requestScreenStream();
+      } catch {
+        stream = null;
       }
     }
-    set({ isLoading: true, error: null });
+    if (!stream || !isScreenStreamActive()) {
+      set({ isLoading: false, error: SCREEN_SHARE_REQUIRED_MESSAGE });
+      return false;
+    }
+
+    // 2. Only now create the server-side timer.
     const schedule = get().schedule;
     const isAfterHours = schedule ? checkIsAfterOfficeHours(schedule).isAfterHours : false;
     const isOvertime = typeof isOvertimeOrDuration === 'boolean' ? isOvertimeOrDuration : isAfterHours;
     const deviceId = getClientDeviceId();
+    let data: any = null;
+    let ok = false;
     try {
-      const res = await fetch('/api/time', {
+      const res = await postTime({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'START', projectId, description: notes, isOvertime, deviceId }),
+        body: JSON.stringify({ action: 'START', projectId, description: notes, isOvertime, deviceId, screenShared: true }),
       });
-      const data = await res.json();
+      data = await res.json().catch(() => ({}));
+      ok = res.ok && Boolean(data?.timer);
+    } catch {
+      ok = false;
+    }
 
-      if (!res.ok) {
-        set({ isLoading: false, error: data.error || 'Failed to start timer' });
-        return false;
-      }
-
-      const timer = data.timer;
-      const schedule = data.schedule || get().schedule || null;
-      const screenshotSetting = data.screenshotSetting || get().screenshotSetting || null;
-      const startMs = new Date(timer.startedAt).getTime();
-      const elapsed = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
-      const isTimerOvertime = Boolean(isOvertime || (timer.description && /\[Overtime\]/i.test(timer.description)));
-
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('el_active_timer_device_id', deviceId);
-          localStorage.setItem('el_last_activity_time', String(Date.now()));
-          sessionStorage.setItem(`el_timer_prompted_${timer.id}`, 'true');
-        } catch {}
-      }
-
-      set({
-        activeTimer: {
-          id: timer.id,
-          projectId: timer.projectId,
-          startTime: timer.startedAt,
-          status: 'RUNNING',
-          isOutsideHours: isTimerOvertime,
-          isOvertime: isTimerOvertime,
-          classification: isTimerOvertime ? 'OVERTIME' : 'PROJECT_TRACKING',
-          deviceId: timer.deviceId || deviceId,
-          lastActivityAt: timer.lastActivityAt || new Date().toISOString(),
-          project: timer.project,
-          description: timer.description,
-        },
-        elapsedSeconds: elapsed,
-        serverOffset: 0,
-        schedule,
-        screenshotSetting,
-        isLoading: false,
-        error: null,
-      });
-
-      return true;
-    } catch (err) {
-      set({ isLoading: false, error: 'Network error starting timer.' });
+    if (!ok) {
+      // The timer did not start: release the screen share so no orphaned capture keeps running
+      stopScreenStream();
+      set({ isLoading: false, error: data?.error || 'Network error starting timer. The timer was not started.' });
       return false;
     }
-  },
 
-  stopTimer: async (notes?: string, stoppedAt?: string | Date) => {
-    const currentActiveTimer = get().activeTimer;
+    const timer = data.timer;
     if (typeof window !== 'undefined') {
       try {
-        stopScreenStream();
-        if (currentActiveTimer?.id) {
-          sessionStorage.removeItem(`el_timer_prompted_${currentActiveTimer.id}`);
-          sessionStorage.removeItem(`el_screenshare_recovered_${currentActiveTimer.id}`);
-          sessionStorage.removeItem(`el_screenshot_milestone_${currentActiveTimer.id}`);
-          sessionStorage.removeItem(`el_screenshare_active_${currentActiveTimer.id}`);
-          sessionStorage.removeItem(`el_screenshare_dismissed_${currentActiveTimer.id}`);
-        }
+        localStorage.setItem('el_active_timer_device_id', deviceId);
+        localStorage.setItem('el_last_activity_time', String(Date.now()));
+        sessionStorage.setItem(`el_timer_prompted_${timer.id}`, 'true');
       } catch {}
     }
-    set({ isLoading: true, error: null });
-    const deviceId = getClientDeviceId();
-    try {
-      const res = await fetch('/api/time', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'STOP',
-          description: notes,
-          deviceId,
-          stoppedAt: stoppedAt ? new Date(stoppedAt).toISOString() : undefined,
-        }),
-      });
-      const data = await res.json();
 
-      if (!res.ok) {
-        set({ isLoading: false, error: data.error || 'Failed to stop timer' });
-        return false;
-      }
-
-      // If the server ignored an inactivity auto-cut because it was from another device, keep running
-      if (data.ignored) {
-        set({ isLoading: false, error: null });
-        return false;
-      }
-
-      set({
-        activeTimer: null,
-        elapsedSeconds: 0,
-        isLoading: false,
-        error: null,
-      });
-      return true;
-    } catch (err) {
-      set({ isLoading: false, error: 'Network error stopping timer.' });
-      return false;
-    }
-  },
-
-  tick: () => {
+    applyServerTimer(timer, {
+      serverNow: data.serverNow,
+      schedule: data.schedule,
+      screenshotSetting: data.screenshotSetting,
+    });
     const active = get().activeTimer;
-    if (active) {
-      const startMs = new Date(active.startTime).getTime();
-      const nowMs = Date.now() + (get().serverOffset || 0);
-      const elapsed = Math.max(0, Math.floor((nowMs - startMs) / 1000));
-      set({ elapsedSeconds: elapsed });
+    if (active && isOvertime) {
+      set({ activeTimer: { ...active, isOvertime: true, isOutsideHours: true, classification: 'OVERTIME' }, isOutsideHours: true });
     }
-  },
-}));
+    set({ isLoading: false, error: null });
+    return true;
+  };
+
+  return {
+    activeTimer: null,
+    elapsedSeconds: 0,
+    serverOffset: 0,
+    schedule: null,
+    isOutsideHours: false,
+    screenshotSetting: null,
+    isLoading: false,
+    error: null,
+    notice: null,
+    consentRequest: null,
+
+    syncActiveTimer: async () => {
+      // Several callers sync at once when a page opens; they share one request (see fetchTimeState)
+      const result = await fetchServerState(2000);
+      if (!result.ok || !result.data) return;
+      const data = result.data;
+      const hadTimer = get().activeTimer;
+      applyServerTimer(data.activeTimer || null, {
+        serverNow: data.serverNow,
+        schedule: data.schedule,
+        screenshotSetting: data.screenshotSetting || null,
+      });
+      if (hadTimer && !data.activeTimer) {
+        set({ notice: 'Your timer was stopped by the server (office closing time, connection loss or another device).' });
+      }
+    },
+
+    startTimer: async (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number) => {
+      if (get().activeTimer) {
+        set({ error: 'You already have a running timer. Stop it before starting a new one.' });
+        return false;
+      }
+      const setting = get().screenshotSetting;
+      if (setting?.requireConsent && !hasScreenConsent()) {
+        // Ask for consent first; the dialog's confirm button starts the timer (a fresh user gesture for the picker)
+        set({ consentRequest: { projectId, notes, isOvertimeOrDuration }, error: null });
+        return false;
+      }
+      return doStart({ projectId, notes, isOvertimeOrDuration });
+    },
+
+    confirmConsentAndStart: async () => {
+      const pending = get().consentRequest;
+      set({ consentRequest: null });
+      if (!pending) return false;
+      try {
+        localStorage.setItem(consentStorageKey(useAuthStore.getState().user?.id), 'true');
+      } catch {}
+      return doStart(pending);
+    },
+
+    cancelConsent: () => set({ consentRequest: null, error: 'Screen capture consent is required to start the timer.' }),
+
+    stopTimer: async (notes?: string, stoppedAt?: string | Date) => {
+      const current = get().activeTimer;
+      if (!current) return true;
+      set({ isLoading: true, error: null });
+
+      const deviceId = getClientDeviceId();
+      let res: Response | null = null;
+      let data: any = null;
+      try {
+        res = await postTime({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'STOP',
+            description: notes,
+            deviceId,
+            stoppedAt: stoppedAt ? new Date(stoppedAt).toISOString() : undefined,
+          }),
+        });
+        data = await res.json().catch(() => null);
+      } catch {
+        res = null;
+      }
+
+      if (res && res.ok && data) {
+        if (data.ignored) {
+          // Inactivity auto-cut from a non-host device: the timer keeps running on its host device
+          set({ isLoading: false, error: null });
+          return false;
+        }
+        // Server confirmed the stop: only now tear down the screen share
+        markLocallyStopped();
+        return true;
+      }
+
+      // The stop request failed or the network dropped mid-request. Ask the server what actually happened.
+      const reconciled = await fetchServerState();
+      if (reconciled.ok && reconciled.data && (!reconciled.data.activeTimer || reconciled.data.activeTimer.id !== current.id)) {
+        // The server did stop it (response was lost): finish cleanly
+        markLocallyStopped();
+        return true;
+      }
+      // Still running on the server: keep the timer and the screen share intact so the user can retry
+      set({
+        isLoading: false,
+        error: (data && data.error) || 'Could not stop the timer because the server could not be reached. Your timer is still running - please try again.',
+      });
+      return false;
+    },
+
+    pauseTimer: async (reason: string, at?: Date) => {
+      const current = get().activeTimer;
+      if (!current || current.pausedAt) return true;
+      const pauseAt = at || new Date();
+      // Reflect the pause locally right away; the server copy is authoritative and is reconciled on the next heartbeat
+      set({ activeTimer: { ...current, pausedAt: pauseAt.toISOString(), status: 'PAUSED' } });
+      try {
+        const res = await postTime({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'PAUSE', reason, at: pauseAt.toISOString(), deviceId: getClientDeviceId() }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          applyServerTimer(data.activeTimer || null);
+          return true;
+        }
+      } catch {}
+      return false;
+    },
+
+    resumeTimer: async () => {
+      const current = get().activeTimer;
+      if (!current) return false;
+      if (!current.pausedAt && isScreenStreamActive()) return true;
+      set({ isLoading: true, error: null });
+
+      // Must be called from a user click: browsers require a fresh gesture for the screen picker
+      let stream = isScreenStreamActive() ? getActiveScreenStream() : null;
+      if (!stream) {
+        try {
+          stream = await requestScreenStream();
+        } catch {
+          stream = null;
+        }
+      }
+      if (!stream || !isScreenStreamActive()) {
+        set({ isLoading: false, error: 'Screen sharing is required to resume. Your timer stays paused until you share your screen.' });
+        return false;
+      }
+
+      try {
+        const res = await postTime({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'RESUME', screenShared: true, deviceId: getClientDeviceId() }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.activeTimer) {
+          applyServerTimer(data.activeTimer, { serverNow: data.serverNow });
+          set({ isLoading: false, error: null });
+          return true;
+        }
+        if (res.status === 409) {
+          // The paused session was already finalized by the server
+          markLocallyStopped();
+          set({ notice: 'This timer session had already ended. Start a new timer to continue tracking.' });
+          return false;
+        }
+        set({ isLoading: false, error: data?.error || 'Could not resume the timer. Please try again.' });
+      } catch {
+        set({ isLoading: false, error: 'Network error resuming the timer. Your timer stays paused - please try again.' });
+      }
+      return false;
+    },
+
+    sendHeartbeat: async () => {
+      const current = get().activeTimer;
+      if (!current) return;
+      try {
+        const res = await postTime({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'HEARTBEAT', streamActive: isScreenStreamActive(), deviceId: getClientDeviceId() }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const local = get().activeTimer;
+        if (!data.activeTimer) {
+          if (local) {
+            applyServerTimer(null);
+            set({ notice: 'Your timer was stopped because the app lost contact with the server for too long, or it was stopped elsewhere.' });
+          }
+          return;
+        }
+        // A local pause that has not reached the server yet is retried here
+        if (local?.pausedAt && !data.activeTimer.pausedAt && data.activeTimer.id === local.id) {
+          await get().pauseTimer('RETRY', new Date(local.pausedAt));
+          return;
+        }
+        applyServerTimer(data.activeTimer, { serverNow: data.serverNow });
+      } catch {
+        // Temporary network problem: the server tolerates several missed heartbeats before finalizing
+      }
+    },
+
+    clearTimerMessages: () => set({ error: null, notice: null }),
+
+    tick: () => {
+      const active = get().activeTimer;
+      if (active) {
+        const nowMs = Date.now() + (get().serverOffset || 0);
+        set({ elapsedSeconds: computeTimerElapsedSeconds(active, nowMs) });
+      }
+    },
+  };
+});
 
 
 export interface ChatState {

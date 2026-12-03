@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser, extractTokenFromRequest } from '@/lib/server/auth';
+import { getAuthUser } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
+// The session JWT stays in the httpOnly cookie and is never returned to JavaScript.
+// The chat client obtains a short-lived, socket-only token from /api/chat/socket-token instead.
 export async function GET(request: Request) {
   const user = await getAuthUser(request);
   if (!user) {
@@ -11,13 +13,5 @@ export async function GET(request: Request) {
       { status: 401 }
     );
   }
-  let token = extractTokenFromRequest(request);
-  if (!token) {
-    try {
-      const { cookies } = await import('next/headers');
-      const cookieStore = await cookies();
-      token = cookieStore.get('ch_session')?.value || cookieStore.get('el_token')?.value || null;
-    } catch {}
-  }
-  return NextResponse.json({ user, token });
+  return NextResponse.json({ user });
 }

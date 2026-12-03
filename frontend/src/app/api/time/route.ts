@@ -2,35 +2,81 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
-import { enforceOfficeCutoffForUser, getOfficeSchedule, evaluateTimeClassification } from "@/lib/server/timerEngine";
+import {
+  enforceOfficeCutoffForUser,
+  getOfficeSchedule,
+  evaluateTimeClassification,
+  finalizeStaleTimers,
+  computeActiveSeconds,
+  getUserTrackedSecondsForDay,
+  startOfDayInTimeZone,
+  TIMER_STALE_AFTER_MS,
+  TIMER_HEARTBEAT_INTERVAL_MS,
+} from "@/lib/server/timerEngine";
+import { findAccountSetting } from "@/services/accountSettings";
 
-// Helper: Calculate total duration in seconds logged by user on a given UTC date
-async function getUserTotalSecondsForDay(
-  accountId: string,
-  userId: string,
-  date: Date,
-  excludeEntryId?: string
-): Promise<number> {
-  const startOfDay = new Date(date);
-  startOfDay.setUTCHours(0, 0, 0, 0);
+const MAX_TRACKED_SECONDS_PER_DAY = 86400;
 
-  const endOfDay = new Date(date);
-  endOfDay.setUTCHours(23, 59, 59, 999);
+const TIMER_INCLUDE = {
+  project: { select: { id: true, name: true } },
+  client: { select: { id: true, name: true, company: true } },
+} as const;
 
-  const entries = await prisma.timeEntry.findMany({
-    where: {
-      accountId,
-      userId,
-      startedAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      id: excludeEntryId ? { not: excludeEntryId } : undefined,
-    },
-    select: { durationSeconds: true },
+function serializeSchedule(schedule: any) {
+  return schedule
+    ? {
+        autoCutoffEnabled: schedule.autoCutoffEnabled,
+        closingTime: schedule.closingTime,
+        openingTime: schedule.openingTime,
+        workingDays: schedule.workingDays,
+        timezone: schedule.timezone,
+        allowOutsideHours: schedule.allowOutsideHours,
+        dayTimings: schedule.dayTimings,
+      }
+    : null;
+}
+
+function serializeScreenshotSetting(setting: any) {
+  if (!setting) return null;
+  let notice = setting.consentNotice;
+  // The consent notice column also carries the backup configuration as JSON; only expose the notice text
+  if (typeof notice === "string" && notice.trim().startsWith("{")) {
+    try {
+      notice = JSON.parse(notice).notice || "";
+    } catch {}
+  }
+  return {
+    enabled: setting.enabled,
+    intervalMinutes: setting.intervalMinutes,
+    requireConsent: setting.requireConsent,
+    consentNotice: notice,
+  };
+}
+
+/** Timer payload sent to the browser; includes pause state and server clock for drift correction. */
+function serializeTimer(entry: any) {
+  if (!entry) return null;
+  return {
+    ...entry,
+    pausedAt: entry.pausedAt || null,
+    pausedSeconds: entry.pausedSeconds || 0,
+    activeSeconds: computeActiveSeconds(entry, new Date()),
+  };
+}
+
+async function loadUserState(session: { userId: string; accountId: string }) {
+  // Stale heartbeats and office closing are evaluated before any state is reported, so the client never
+  // sees a timer the server already considers finished.
+  await finalizeStaleTimers({ userId: session.userId });
+  try {
+    await enforceOfficeCutoffForUser(session.userId, session.accountId);
+  } catch (cutoffErr) {
+    console.error("Error evaluating office cutoff:", cutoffErr);
+  }
+  return prisma.timeEntry.findFirst({
+    where: { accountId: session.accountId, userId: session.userId, isRunning: true },
+    include: TIMER_INCLUDE,
   });
-
-  return entries.reduce((acc: number, curr: any) => acc + (curr.durationSeconds || 0), 0);
 }
 
 // GET /api/time
@@ -47,12 +93,12 @@ export async function GET(request: Request) {
   const endDate = searchParams.get("endDate");
   const allDates = searchParams.get("allDates") === "true";
 
-  // Enforce office cutoff for the current session user
-  try {
-    await enforceOfficeCutoffForUser(session.userId);
-  } catch (cutoffErr) {
-    console.error("Error evaluating office cutoff in GET /api/time:", cutoffErr);
-  }
+  const [activeTimer, schedule, screenshotSetting] = await Promise.all([
+    loadUserState(session),
+    getOfficeSchedule(session.accountId).catch(() => null),
+    findAccountSetting("screenshot", session.accountId).catch(() => null),
+  ]);
+  const tz = schedule?.timezone || process.env.APP_TIMEZONE || "Asia/Kolkata";
 
   // Build query where clause for time entries
   const whereClause: any = {
@@ -60,12 +106,8 @@ export async function GET(request: Request) {
     isRunning: false,
   };
 
-  // Role-based visibility:
-  // Employees can ONLY see their own data
-  // Admins see everyone's data by default, or can filter by specific employee
-  if (session.role === "EMPLOYEE") {
-    whereClause.userId = session.userId;
-  } else if (session.role === "ADMIN") {
+  // Role-based visibility: employees only see their own data; admins see everyone or filter by employee
+  if (session.role === "ADMIN") {
     if (requestedUserId && requestedUserId !== "all" && requestedUserId.trim() !== "") {
       whereClause.userId = requestedUserId.trim();
     }
@@ -73,80 +115,40 @@ export async function GET(request: Request) {
     whereClause.userId = session.userId;
   }
 
-  // Project filter
   if (projectId && projectId !== "all" && projectId.trim() !== "") {
     whereClause.projectId = projectId.trim();
   }
 
-  // Date range filter: default to today if not specified and not allDates
+  // Date range filter, interpreted in the account's office timezone (not the server's local timezone)
+  const dayStartFor = (ymd: string) => startOfDayInTimeZone(new Date(`${ymd}T12:00:00Z`), tz);
   if (startDate || endDate) {
     whereClause.startedAt = {};
-    if (startDate) {
-      const [sY, sM, sD] = startDate.split("-").map(Number);
-      whereClause.startedAt.gte = new Date(sY, sM - 1, sD, 0, 0, 0, 0);
-    }
-    if (endDate) {
-      const [eY, eM, eD] = endDate.split("-").map(Number);
-      whereClause.startedAt.lte = new Date(eY, eM - 1, eD, 23, 59, 59, 999);
-    }
+    if (startDate) whereClause.startedAt.gte = dayStartFor(startDate);
+    if (endDate) whereClause.startedAt.lte = new Date(dayStartFor(endDate).getTime() + 86400000 - 1);
   } else if (!allDates) {
-    // Default: show today's data
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-    whereClause.startedAt = {
-      gte: startOfToday,
-      lte: endOfToday,
-    };
+    const todayStart = startOfDayInTimeZone(new Date(), tz);
+    whereClause.startedAt = { gte: todayStart, lte: new Date(todayStart.getTime() + 86400000 - 1) };
   }
 
-  const [activeTimer, entries, schedule, screenshotSetting] = await Promise.all([
-    // Active timer is strictly for the logged-in session user's personal stopwatch
-    prisma.timeEntry.findFirst({
-      where: {
-        accountId: session.accountId,
-        userId: session.userId,
-        isRunning: true,
-      },
-      include: {
-        project: { select: { id: true, name: true } },
-        client: { select: { id: true, name: true, company: true } },
-      },
-    }),
-    prisma.timeEntry.findMany({
-      where: whereClause,
-      orderBy: { startedAt: "desc" },
-      take: 200,
-      include: {
-        project: { select: { id: true, name: true } },
-        client: { select: { id: true, name: true, company: true } },
-        user: { select: { id: true, name: true, email: true, role: true } },
-      },
-    }),
-    getOfficeSchedule().catch(() => null),
-    prisma.screenshotSetting.findUnique({ where: { id: 'default-screenshot-setting' } }).catch(() => null),
-  ]);
+  const entries = await prisma.timeEntry.findMany({
+    where: whereClause,
+    orderBy: { startedAt: "desc" },
+    take: 200,
+    include: {
+      ...TIMER_INCLUDE,
+      user: { select: { id: true, name: true, email: true, role: true } },
+    },
+  });
 
   return NextResponse.json({
-    activeTimer,
+    activeTimer: serializeTimer(activeTimer),
     entries,
     isAdmin: session.role === "ADMIN",
     currentUserId: session.userId,
-    schedule: schedule ? {
-      autoCutoffEnabled: schedule.autoCutoffEnabled,
-      closingTime: schedule.closingTime,
-      openingTime: schedule.openingTime,
-      workingDays: schedule.workingDays,
-      timezone: schedule.timezone,
-      allowOutsideHours: schedule.allowOutsideHours,
-      dayTimings: schedule.dayTimings,
-    } : null,
-    screenshotSetting: screenshotSetting ? {
-      enabled: screenshotSetting.enabled,
-      intervalMinutes: screenshotSetting.intervalMinutes,
-      requireConsent: screenshotSetting.requireConsent,
-      consentNotice: screenshotSetting.consentNotice,
-    } : null,
+    serverNow: new Date().toISOString(),
+    heartbeatIntervalMs: TIMER_HEARTBEAT_INTERVAL_MS,
+    schedule: serializeSchedule(schedule),
+    screenshotSetting: serializeScreenshotSetting(screenshotSetting),
   });
 }
 
@@ -157,49 +159,105 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json();
+  let body: any = {};
+  try {
+    // sendBeacon (page unload) posts the same JSON body as a Blob
+    body = JSON.parse((await request.text()) || "{}");
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
   const { action, projectId, description, durationSeconds, startedAt, stoppedAt, deviceId } = body;
 
-  // ACTION: HEARTBEAT (Keep-alive for active user tracking)
+  // ACTION: HEARTBEAT - proves the tracking tab is still alive.
+  // A running (un-paused) timer is only kept alive by the tab that holds the screen share (streamActive),
+  // so an observer tab cannot keep an abandoned session counting. A paused timer is kept alive by any open tab.
   if (action === "HEARTBEAT") {
-    const running = await prisma.timeEntry.findFirst({
-      where: {
-        accountId: session.accountId,
-        userId: session.userId,
-        isRunning: true,
-      },
-    });
-
-    if (running) {
-      await prisma.timeEntry.update({
+    const running = await loadUserState(session);
+    if (!running) {
+      return NextResponse.json({ ok: true, activeTimerId: null, activeTimer: null, serverNow: new Date().toISOString() });
+    }
+    const keepsAlive = Boolean(running.pausedAt) || body.streamActive === true;
+    let updated = running;
+    if (keepsAlive) {
+      updated = await prisma.timeEntry.update({
         where: { id: running.id },
         data: { lastActivityAt: new Date() },
+        include: TIMER_INCLUDE,
       });
-      return NextResponse.json({ ok: true, activeTimerId: running.id });
     }
-    return NextResponse.json({ ok: true, activeTimerId: null });
+    return NextResponse.json({
+      ok: true,
+      activeTimerId: updated.id,
+      activeTimer: serializeTimer(updated),
+      acknowledged: keepsAlive,
+      staleAfterMs: TIMER_STALE_AFTER_MS,
+      serverNow: new Date().toISOString(),
+    });
+  }
+
+  // ACTION: PAUSE - the tracking tab is unloading (refresh/close) or the screen share ended.
+  if (action === "PAUSE") {
+    const running = await loadUserState(session);
+    if (!running) {
+      return NextResponse.json({ entry: null, activeTimer: null, message: "No active running timer" });
+    }
+    if (running.pausedAt) {
+      return NextResponse.json({ entry: serializeTimer(running), activeTimer: serializeTimer(running) });
+    }
+    const now = new Date();
+    let pauseAt = now;
+    if (body.at) {
+      const parsed = new Date(body.at);
+      if (!isNaN(parsed.getTime()) && parsed <= now && parsed >= new Date(running.startedAt)) {
+        pauseAt = parsed;
+      }
+    }
+    const paused = await prisma.timeEntry.update({
+      where: { id: running.id },
+      data: { pausedAt: pauseAt, lastActivityAt: now },
+      include: TIMER_INCLUDE,
+    });
+    return NextResponse.json({ entry: serializeTimer(paused), activeTimer: serializeTimer(paused) });
+  }
+
+  // ACTION: RESUME - only sent by the client after a screen share was successfully re-established.
+  if (action === "RESUME") {
+    if (body.screenShared !== true) {
+      return NextResponse.json({ error: "Screen sharing must be active to resume the timer." }, { status: 400 });
+    }
+    const running = await loadUserState(session);
+    if (!running) {
+      return NextResponse.json({ error: "No paused timer to resume. It may have been stopped automatically." }, { status: 409 });
+    }
+    if (!running.pausedAt) {
+      return NextResponse.json({ entry: serializeTimer(running), activeTimer: serializeTimer(running) });
+    }
+    const now = new Date();
+    const pausedFor = Math.max(0, Math.round((now.getTime() - new Date(running.pausedAt).getTime()) / 1000));
+    const resumed = await prisma.timeEntry.update({
+      where: { id: running.id },
+      data: {
+        pausedAt: null,
+        pausedSeconds: (running.pausedSeconds || 0) + pausedFor,
+        lastActivityAt: now,
+        deviceId: deviceId || running.deviceId,
+      },
+      include: TIMER_INCLUDE,
+    });
+    return NextResponse.json({ entry: serializeTimer(resumed), activeTimer: serializeTimer(resumed) });
   }
 
   // ACTION: STOP TIMER (Does not require projectId - stops current active user timer)
   if (action === "STOP") {
-    const running = await prisma.timeEntry.findFirst({
-      where: {
-        accountId: session.accountId,
-        userId: session.userId,
-        isRunning: true,
-      },
-    });
+    const running = await loadUserState(session);
 
     if (!running) {
-      // Gracefully clear active state if timer was already stopped
-      return NextResponse.json({ entry: null, message: "No active running timer" });
+      // Already stopped (e.g. by heartbeat timeout or office cutoff): report it so the client can reconcile
+      return NextResponse.json({ entry: null, alreadyStopped: true, message: "No active running timer" });
     }
 
-    // Inactivity Auto-Cut Protection across Multi-Device / Multi-Tab:
-    // If this STOP request is an automatic inactivity cutoff, ONLY the device that started the timer
-    // (or where the active tracking session is hosted) is permitted to auto-cut it.
-    // If another device (idle on another system) tries to auto-cut, gracefully ignore it.
-    const isAutoInactivityCut = Boolean(description && description.includes('[Auto-stopped: 15 minutes of inactivity'));
+    // Inactivity auto-cut is only honoured from the device that hosts the tracking session
+    const isAutoInactivityCut = Boolean(description && description.includes("[Auto-stopped: 15 minutes of inactivity"));
     if (isAutoInactivityCut && running.deviceId && deviceId && deviceId !== running.deviceId) {
       return NextResponse.json({
         entry: running,
@@ -216,28 +274,29 @@ export async function POST(request: Request) {
         effectiveStopTime = parsedStop;
       }
     }
-
-    let elapsedSeconds = Math.max(
-      1,
-      Math.round((effectiveStopTime.getTime() - new Date(running.startedAt).getTime()) / 1000)
-    );
-
-    // Rule: No more than 24 hours (86,400s) in one day - cap duration if it exceeded
-    const existingSeconds = await getUserTotalSecondsForDay(
-      session.accountId,
-      session.userId,
-      running.startedAt,
-      running.id
-    );
-
-    if (existingSeconds + elapsedSeconds > 86400) {
-      elapsedSeconds = Math.max(1, 86400 - existingSeconds);
+    // A paused session ends at the moment it was paused
+    if (running.pausedAt && new Date(running.pausedAt) < effectiveStopTime) {
+      effectiveStopTime = new Date(running.pausedAt);
     }
 
-    // Determine final description: preserve original if present, append idle/auto-cut notes
+    let elapsedSeconds = Math.max(1, computeActiveSeconds(running, effectiveStopTime));
+
+    // Rule: No more than 24 hours in one (office-timezone) day - cap duration if exceeded
+    const schedule = await getOfficeSchedule(session.accountId).catch(() => null);
+    const existingSeconds = await getUserTrackedSecondsForDay({
+      accountId: session.accountId,
+      userId: session.userId,
+      date: new Date(running.startedAt),
+      timezone: schedule?.timezone || "Asia/Kolkata",
+      excludeEntryId: running.id,
+    });
+    if (existingSeconds + elapsedSeconds > MAX_TRACKED_SECONDS_PER_DAY) {
+      elapsedSeconds = Math.max(1, MAX_TRACKED_SECONDS_PER_DAY - existingSeconds);
+    }
+
     let finalDesc = running.description;
-    if (description && description.trim()) {
-      const trimmed = description.trim();
+    if (description && String(description).trim()) {
+      const trimmed = String(description).trim();
       if (!finalDesc) {
         finalDesc = trimmed;
       } else if (!finalDesc.includes(trimmed)) {
@@ -245,20 +304,21 @@ export async function POST(request: Request) {
       }
     }
 
-    const stopped = await prisma.timeEntry.update({
-      where: { id: running.id },
+    // Conditional update: a concurrent stop/finalize can never produce two different results
+    const result = await prisma.timeEntry.updateMany({
+      where: { id: running.id, isRunning: true },
       data: {
         isRunning: false,
         stoppedAt: effectiveStopTime,
         durationSeconds: elapsedSeconds,
+        pausedAt: null,
         description: finalDesc,
       },
-      include: {
-        project: { select: { id: true, name: true } },
-        client: { select: { id: true, name: true, company: true } },
-      },
     });
-
+    const stopped = await prisma.timeEntry.findUnique({ where: { id: running.id }, include: TIMER_INCLUDE });
+    if (result.count === 0) {
+      return NextResponse.json({ entry: stopped, alreadyStopped: true });
+    }
     return NextResponse.json({ entry: stopped });
   }
 
@@ -275,7 +335,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  // Verify client access
   try {
     await requireClientAccess(session, project.clientId);
   } catch {
@@ -283,26 +342,20 @@ export async function POST(request: Request) {
   }
 
   // ACTION 1: START TIMER
+  // The browser only sends START after the screen share was granted, so no record exists for a declined share.
   if (action === "START") {
-    // Rule: One running timer per person!
-    const existingRunning = await prisma.timeEntry.findFirst({
-      where: {
-        accountId: session.accountId,
-        userId: session.userId,
-        isRunning: true,
-      },
-    });
-
-    if (existingRunning) {
+    if (body.screenShared !== true) {
       return NextResponse.json(
-        { error: "You already have a running timer. Stop it before starting a new one." },
+        { error: "Screen sharing must be granted before the timer can start." },
         { status: 400 }
       );
     }
 
+    await finalizeStaleTimers({ userId: session.userId });
+
     const [schedule, screenshotSetting] = await Promise.all([
-      getOfficeSchedule().catch(() => null),
-      prisma.screenshotSetting.findUnique({ where: { id: 'default-screenshot-setting' } }).catch(() => null),
+      getOfficeSchedule(session.accountId).catch(() => null),
+      findAccountSetting("screenshot", session.accountId).catch(() => null),
     ]);
     const classification = schedule ? evaluateTimeClassification(new Date(), schedule) : null;
     const isOvertime = Boolean(body.isOvertime || classification?.isOutsideHours);
@@ -312,65 +365,97 @@ export async function POST(request: Request) {
       finalDesc = finalDesc ? `[Overtime] ${finalDesc}` : "[Overtime]";
     }
 
-    const timer = await prisma.timeEntry.create({
-      data: {
-        accountId: session.accountId,
-        userId: session.userId,
-        projectId: project.id,
-        clientId: project.clientId,
-        description: finalDesc || null,
-        deviceId: deviceId || null,
-        lastActivityAt: new Date(),
-        startedAt: new Date(),
-        isRunning: true,
-        durationSeconds: 0,
-      },
-      include: {
-        project: { select: { id: true, name: true } },
-        client: { select: { id: true, name: true, company: true } },
-      },
+    // Rule: One running timer per person. A per-user advisory lock serializes concurrent START requests,
+    // so parallel clicks or tabs can never create two running entries.
+    const outcome = await prisma.$transaction(async (tx: any) => {
+      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `timer:${session.userId}`);
+      const existingRunning = await tx.timeEntry.findFirst({
+        where: { accountId: session.accountId, userId: session.userId, isRunning: true },
+      });
+      if (existingRunning) {
+        return { conflict: true as const };
+      }
+      const now = new Date();
+      const timer = await tx.timeEntry.create({
+        data: {
+          accountId: session.accountId,
+          userId: session.userId,
+          projectId: project.id,
+          clientId: project.clientId,
+          description: finalDesc || null,
+          deviceId: deviceId || null,
+          lastActivityAt: now,
+          startedAt: now,
+          isRunning: true,
+          durationSeconds: 0,
+          pausedSeconds: 0,
+        },
+        include: TIMER_INCLUDE,
+      });
+      return { conflict: false as const, timer };
     });
 
+    if (outcome.conflict) {
+      return NextResponse.json(
+        { error: "You already have a running timer. Stop it before starting a new one." },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json({
-      timer,
-      schedule: schedule ? {
-        autoCutoffEnabled: schedule.autoCutoffEnabled,
-        closingTime: schedule.closingTime,
-        openingTime: schedule.openingTime,
-        workingDays: schedule.workingDays,
-        timezone: schedule.timezone,
-        allowOutsideHours: schedule.allowOutsideHours,
-        dayTimings: schedule.dayTimings,
-      } : null,
-      screenshotSetting: screenshotSetting ? {
-        enabled: screenshotSetting.enabled,
-        intervalMinutes: screenshotSetting.intervalMinutes,
-        requireConsent: screenshotSetting.requireConsent,
-        consentNotice: screenshotSetting.consentNotice,
-      } : null,
+      timer: serializeTimer(outcome.timer),
+      serverNow: new Date().toISOString(),
+      schedule: serializeSchedule(schedule),
+      screenshotSetting: serializeScreenshotSetting(screenshotSetting),
     });
   }
 
   // ACTION 3: MANUAL LOG
   if (action === "MANUAL") {
-    const seconds = parseInt(durationSeconds, 10);
-    if (isNaN(seconds) || seconds <= 0) {
+    const seconds = Number(durationSeconds);
+    if (!Number.isInteger(seconds) || seconds <= 0) {
       return NextResponse.json(
         { error: "Valid duration in seconds is required" },
         { status: 400 }
       );
     }
 
-    const entryDate = startedAt ? new Date(startedAt) : new Date();
+    const now = new Date();
+    const entryDate = startedAt ? new Date(startedAt) : new Date(now.getTime() - seconds * 1000);
+    if (isNaN(entryDate.getTime())) {
+      return NextResponse.json({ error: "Invalid start date" }, { status: 400 });
+    }
+    const entryEnd = new Date(entryDate.getTime() + seconds * 1000);
 
-    // Rule: No more than 24 hours (86,400s) in one day
-    const existingSeconds = await getUserTotalSecondsForDay(
-      session.accountId,
-      session.userId,
-      entryDate
-    );
+    // Time cannot be logged for the future
+    if (entryEnd.getTime() > now.getTime() + 60 * 1000) {
+      return NextResponse.json({ error: "Cannot log time that ends in the future" }, { status: 400 });
+    }
 
-    if (existingSeconds + seconds > 86400) {
+    // Manual time may not overlap another entry of the same person (including a running timer)
+    const overlapping = await prisma.timeEntry.findFirst({
+      where: {
+        accountId: session.accountId,
+        userId: session.userId,
+        startedAt: { lt: entryEnd },
+        OR: [{ stoppedAt: { gt: entryDate } }, { isRunning: true }],
+      },
+      select: { id: true },
+    });
+    if (overlapping) {
+      return NextResponse.json({ error: "This time overlaps an existing time entry" }, { status: 400 });
+    }
+
+    // Rule: No more than 24 hours in one (office-timezone) day
+    const schedule = await getOfficeSchedule(session.accountId).catch(() => null);
+    const existingSeconds = await getUserTrackedSecondsForDay({
+      accountId: session.accountId,
+      userId: session.userId,
+      date: entryDate,
+      timezone: schedule?.timezone || "Asia/Kolkata",
+    });
+
+    if (existingSeconds + seconds > MAX_TRACKED_SECONDS_PER_DAY) {
       return NextResponse.json(
         { error: "Cannot log more than 24 hours of time in a single day" },
         { status: 400 }
@@ -385,14 +470,11 @@ export async function POST(request: Request) {
         clientId: project.clientId,
         description: description || null,
         startedAt: entryDate,
-        stoppedAt: new Date(entryDate.getTime() + seconds * 1000),
+        stoppedAt: entryEnd,
         durationSeconds: seconds,
         isRunning: false,
       },
-      include: {
-        project: { select: { id: true, name: true } },
-        client: { select: { id: true, name: true, company: true } },
-      },
+      include: TIMER_INCLUDE,
     });
 
     return NextResponse.json({ entry: manualEntry });

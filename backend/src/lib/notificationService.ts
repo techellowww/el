@@ -88,7 +88,7 @@ function getSettingKeyForType(type: string): string | null {
 async function getTransporter() {
   const cfg = await getSmtpSettings();
   const transporter = createTransporter(cfg);
-  return { transporter, from: cfg.from || "ClientHub Notifications <ellowwwteam@gmail.com>" };
+  return { transporter, from: cfg.from || "ClientHub Notifications <no-reply@localhost>" };
 }
 
 export function buildClientHubEmailHtml(options: {

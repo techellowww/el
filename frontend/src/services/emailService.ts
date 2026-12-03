@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { prisma } from '@/lib/db';
+import { findAccountSetting, listAccountIds } from '@/services/accountSettings';
 
 export interface SmtpConfig {
   host?: string;
@@ -9,25 +10,29 @@ export interface SmtpConfig {
   from?: string;
 }
 
-export async function getSmtpSettings(): Promise<SmtpConfig> {
-  let setting = null;
-  try {
-    setting = await prisma.emailScheduleSetting.findFirst();
-  } catch (err: any) {
-    console.warn('[getSmtpSettings DB lookup error]:', err?.message);
+/**
+ * SMTP settings for an account: the account's own saved settings, falling back to the server
+ * environment (SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_FROM). No credentials are hardcoded.
+ */
+export async function getSmtpSettings(accountId?: string | null): Promise<SmtpConfig> {
+  let setting: any = null;
+  if (accountId) {
+    try {
+      setting = await findAccountSetting('email', accountId);
+    } catch (err: any) {
+      console.warn('[getSmtpSettings DB lookup error]:', err?.message);
+    }
   }
 
-  const defaultUser = 'ellowwwteam@gmail.com';
-  const defaultPass = 'btfh oona qkht yukr';
-  const defaultHost = 'smtp.gmail.com';
-  const defaultPort = 587;
-  const defaultFrom = `ClientHub Notifications <${defaultUser}>`;
-
-  const host = setting?.smtpHost || process.env.SMTP_HOST || defaultHost;
-  const port = setting?.smtpPort || (process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : defaultPort);
-  const user = (setting?.smtpUser && setting.smtpUser.trim()) || (process.env.SMTP_USER && process.env.SMTP_USER.trim()) || defaultUser;
-  const pass = (setting?.smtpPass && setting.smtpPass.trim()) || (process.env.SMTP_PASS && process.env.SMTP_PASS.trim()) || defaultPass;
-  const from = (setting?.smtpFrom && setting.smtpFrom.trim()) || (process.env.SMTP_FROM && process.env.SMTP_FROM.trim()) || defaultFrom;
+  const envUser = process.env.SMTP_USER?.trim() || '';
+  const host = setting?.smtpHost || process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = setting?.smtpPort || (process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587);
+  const user = (setting?.smtpUser && setting.smtpUser.trim()) || envUser;
+  const pass = (setting?.smtpPass && setting.smtpPass.trim()) || process.env.SMTP_PASS?.trim() || '';
+  const from =
+    (setting?.smtpFrom && setting.smtpFrom.trim()) ||
+    process.env.SMTP_FROM?.trim() ||
+    (user ? `ClientHub Notifications <${user}>` : 'ClientHub Notifications <no-reply@localhost>');
 
   return { host, port, user, pass, from };
 }
@@ -45,14 +50,14 @@ export function createTransporter(cfg: SmtpConfig) {
   } as any);
 }
 
-export async function testSmtpConnection(overrides?: SmtpConfig): Promise<{
+export async function testSmtpConnection(overrides?: SmtpConfig, accountId?: string | null): Promise<{
   success: boolean;
   message?: string;
   error?: string;
   guidance?: string;
 }> {
   try {
-    const defaults = await getSmtpSettings();
+    const defaults = await getSmtpSettings(accountId);
     const cfg: SmtpConfig = {
       host: overrides?.host || defaults.host,
       port: overrides?.port || defaults.port,
@@ -73,6 +78,7 @@ export async function testSmtpConnection(overrides?: SmtpConfig): Promise<{
 }
 
 export async function sendCustomDateRangeReportEmail(options: {
+  accountId: string;
   startDate: string;
   endDate: string;
   recipients?: string[];
@@ -84,8 +90,8 @@ export async function sendCustomDateRangeReportEmail(options: {
   error?: string;
   results?: any[];
 }> {
-  const cfg = await getSmtpSettings();
-  const setting = await prisma.emailScheduleSetting.findFirst();
+  const cfg = await getSmtpSettings(options.accountId);
+  const setting = await findAccountSetting('email', options.accountId);
 
   let recipientList: string[] = [];
   if (options.recipients && options.recipients.length > 0) {
@@ -106,6 +112,7 @@ export async function sendCustomDateRangeReportEmail(options: {
 
   const entries = await prisma.timeEntry.findMany({
     where: {
+      accountId: options.accountId,
       startedAt: { gte: start, lte: end },
       isRunning: false,
     },
@@ -121,7 +128,8 @@ export async function sendCustomDateRangeReportEmail(options: {
   const totalHours = (totalSeconds / 3600).toFixed(2);
 
   // Fetch agency branding for report email
-  const account = await prisma.account.findFirst({
+  const account = await prisma.account.findUnique({
+    where: { id: options.accountId },
     select: { name: true, logoUrl: true },
   });
   const agencyName = account?.name || 'Acme Digital Agency Global';
@@ -157,6 +165,7 @@ export async function sendCustomDateRangeReportEmail(options: {
 
       await prisma.emailDeliveryLog.create({
         data: {
+          accountId: options.accountId,
           type: 'CUSTOM_REPORT',
           recipient,
           subject: subjectLine,
@@ -171,6 +180,7 @@ export async function sendCustomDateRangeReportEmail(options: {
     } catch (err: any) {
       await prisma.emailDeliveryLog.create({
         data: {
+          accountId: options.accountId,
           type: 'CUSTOM_REPORT',
           recipient,
           subject: subjectLine,
@@ -431,7 +441,8 @@ function getWeekNumber(date: Date): number {
  * Evaluates the automated email schedule and dispatches the corresponding report
  * if the scheduled time has arrived and hasn't already been delivered for this period.
  */
-export async function processScheduledEmailDispatch(options?: {
+export async function processScheduledEmailDispatch(options: {
+  accountId: string;
   force?: boolean;
 }): Promise<{
   dispatched: boolean;
@@ -442,9 +453,7 @@ export async function processScheduledEmailDispatch(options?: {
   failedCount?: number;
   error?: string;
 }> {
-  const setting = await prisma.emailScheduleSetting.findFirst({
-    where: { id: 'default-email-setting' },
-  });
+  const setting = await findAccountSetting('email', options.accountId);
 
   if (!setting || (!setting.enabled && !options?.force)) {
     return { dispatched: false, reason: 'Automatic email reporting is disabled in settings.' };
@@ -541,6 +550,7 @@ export async function processScheduledEmailDispatch(options?: {
 
   // Execute dispatch
   const result = await sendCustomDateRangeReportEmail({
+    accountId: options.accountId,
     startDate,
     endDate,
   });
@@ -572,3 +582,17 @@ export async function processScheduledEmailDispatch(options?: {
   };
 }
 
+
+/** Run the scheduled report check for every account (called by the background scheduler). */
+export async function processScheduledEmailDispatchForAllAccounts() {
+  const results: Array<{ accountId: string; dispatched: boolean; reason?: string; error?: string }> = [];
+  for (const accountId of await listAccountIds()) {
+    try {
+      const r = await processScheduledEmailDispatch({ accountId });
+      results.push({ accountId, dispatched: r.dispatched, reason: r.reason, error: r.error });
+    } catch (err: any) {
+      results.push({ accountId, dispatched: false, error: err?.message || 'dispatch failed' });
+    }
+  }
+  return results;
+}

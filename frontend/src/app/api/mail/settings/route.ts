@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, requireAdmin } from '@/lib/server/auth';
-import { prisma } from '@/lib/prisma';
+import { findAccountSetting, upsertAccountSetting, maskEmailSetting } from '@/services/accountSettings';
 
 // GET /api/mail/settings — Fetch current email schedule settings
 export async function GET(req: NextRequest) {
@@ -9,7 +9,8 @@ export async function GET(req: NextRequest) {
     const authErr = requireAdmin(user);
     if (authErr) return authErr;
 
-    const setting = await prisma.emailScheduleSetting.findFirst();
+    // Settings belong to the admin's own account; the SMTP password is never sent back to the browser
+    const setting = maskEmailSetting(await findAccountSetting('email', user!.accountId));
     return NextResponse.json({
       success: true,
       setting,
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
         smtpPort: process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587,
         smtpUser: process.env.SMTP_USER || '',
         smtpFrom: process.env.SMTP_FROM || 'ClientHub Notifications <notifications@clienthub.local>',
-        hasEnvPass: Boolean(process.env.SMTP_PASS),
+        hasEnvPass: Boolean(process.env.SMTP_PASS) || Boolean((setting as any)?.hasSmtpPass),
       },
     });
   } catch (error) {
@@ -57,9 +58,9 @@ export async function POST(req: NextRequest) {
       smtpFrom,
     } = body;
 
-    const setting = await prisma.emailScheduleSetting.upsert({
-      where: { id: 'default-email-setting' },
-      update: {
+    const existing = await findAccountSetting('email', user!.accountId);
+    const saved = existing
+      ? await upsertAccountSetting('email', user!.accountId, {
         ...(enabled !== undefined && { enabled }),
         ...(scheduleType !== undefined && { scheduleType }),
         ...(scheduleTime !== undefined && {
@@ -81,15 +82,16 @@ export async function POST(req: NextRequest) {
         ...(smtpHost !== undefined && { smtpHost }),
         ...(smtpPort !== undefined && { smtpPort: Number(smtpPort) }),
         ...(smtpUser !== undefined && { smtpUser }),
-        ...(smtpPass !== undefined && { smtpPass }),
+        // A blank password field keeps the saved password (the browser never receives it)
+        ...(typeof smtpPass === 'string' && smtpPass.trim() !== '' && { smtpPass }),
         ...(smtpFrom !== undefined && { smtpFrom }),
         // If timing or schedule is modified, clear lastSentKey so updated schedule can dispatch
         ...((scheduleTime !== undefined || dailyTime !== undefined || weeklyTime !== undefined || monthlyTime !== undefined || scheduleType !== undefined || timezone !== undefined) && {
           lastSentKey: null,
-        }),
-      },
-      create: {
-        id: 'default-email-setting',
+        })
+        })
+      : await upsertAccountSetting('email', user!.accountId, {
+        
         enabled: enabled ?? true,
         scheduleType: scheduleType || 'DAILY',
         scheduleTime: scheduleTime || dailyTime || '18:00',
@@ -106,10 +108,10 @@ export async function POST(req: NextRequest) {
         smtpHost: smtpHost || 'smtp.gmail.com',
         smtpPort: smtpPort ? Number(smtpPort) : 587,
         smtpUser: smtpUser || null,
-        smtpPass: smtpPass || null,
-        smtpFrom: smtpFrom || 'ClientHub <notifications@clienthub.local>',
-      },
-    });
+        smtpPass: typeof smtpPass === 'string' && smtpPass.trim() !== '' ? smtpPass : null,
+        smtpFrom: smtpFrom || 'ClientHub <notifications@clienthub.local>'
+        });
+    const setting = maskEmailSetting(saved);
 
     return NextResponse.json({ success: true, setting });
   } catch (error) {

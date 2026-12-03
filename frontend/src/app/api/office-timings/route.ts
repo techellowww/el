@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth/session';
 import { logAuditEvent } from '@/lib/server/audit';
-import { prisma } from '@/lib/prisma';
+import { findAccountSetting, upsertAccountSetting } from '@/services/accountSettings';
 import { invalidateOfficeScheduleCache } from '@/lib/server/timerEngine';
 
 export const dynamic = "force-dynamic";
@@ -13,9 +13,8 @@ export async function GET(request?: Request) {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const schedule = await prisma.officeSchedule.findUnique({
-      where: { id: 'default-schedule' },
-    });
+    // Each account has its own office schedule
+    const schedule = await findAccountSetting('schedule', session.accountId);
     return NextResponse.json({ schedule });
   } catch (error) {
     console.error('Error fetching office schedule:', error);
@@ -50,9 +49,7 @@ export async function PUT(request: Request) {
         : JSON.stringify(dayTimings)
       : null;
 
-    const updated = await prisma.officeSchedule.upsert({
-      where: { id: 'default-schedule' },
-      update: {
+    const updated = await upsertAccountSetting('schedule', session.accountId, {
         openingTime: openingTime || '09:00',
         closingTime: closingTime || '18:00',
         workingDays: workingDays || 'MON,TUE,WED,THU,FRI,SAT,SUN',
@@ -61,21 +58,9 @@ export async function PUT(request: Request) {
         autoCutoffEnabled: autoCutoffEnabled ?? true,
         dayTimings: serializedDayTimings,
         updatedById: session?.userId || null,
-      },
-      create: {
-        id: 'default-schedule',
-        openingTime: openingTime || '09:00',
-        closingTime: closingTime || '18:00',
-        workingDays: workingDays || 'MON,TUE,WED,THU,FRI,SAT,SUN',
-        timezone: timezone || 'Asia/Kolkata',
-        allowOutsideHours: allowOutsideHours ?? true,
-        autoCutoffEnabled: autoCutoffEnabled ?? true,
-        dayTimings: serializedDayTimings,
-        updatedById: session?.userId || null,
-      },
     });
 
-    invalidateOfficeScheduleCache();
+    invalidateOfficeScheduleCache(session.accountId);
 
     if (session?.userId) {
       try {
@@ -83,7 +68,7 @@ export async function PUT(request: Request) {
           userId: session.userId,
           action: 'OFFICE_SCHEDULE_UPDATED',
           targetEntity: 'OfficeSchedule',
-          targetId: 'default-schedule',
+          targetId: updated.id,
           mandatoryReason: 'User updated office timings and auto-cutoff configuration',
           details: { openingTime, closingTime, workingDays, timezone, autoCutoffEnabled, dayTimings: serializedDayTimings },
         });
@@ -95,6 +80,6 @@ export async function PUT(request: Request) {
     return NextResponse.json({ success: true, schedule: updated });
   } catch (error: any) {
     console.error('Error updating office schedule:', error);
-    return NextResponse.json({ error: 'Failed to update office schedule', details: error?.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to update office schedule' }, { status: 500 });
   }
 }

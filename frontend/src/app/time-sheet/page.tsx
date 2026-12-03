@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { requestScreenStream, isScreenStreamActive } from '@/lib/screenshotCapture';
+import { ManualTimeEntryForm } from "@/components/ManualTimeEntryForm";
 import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours } from "@/lib/store";
 import { formatLocalDate, getInitials } from "@/lib/utils";
 import { cachedFetch } from "@/lib/apiCache";
@@ -182,9 +182,7 @@ export default function TimeSheetPage() {
 
   const handleStartTimer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (typeof window !== 'undefined' && !isScreenStreamActive()) {
-      try { await requestScreenStream(); } catch {}
-    }
+    // Screen sharing is requested by the timer store (share first, then the server START)
     if (!selectedProjectId) return;
 
     let targetProjectId = selectedProjectId;
@@ -327,7 +325,9 @@ export default function TimeSheetPage() {
                 </span>
                 <span>
                   {activeTimer
-                    ? isOvertimeRunning
+                    ? activeTimer.pausedAt
+                      ? "TIMER PAUSED - SHARE SCREEN TO RESUME"
+                      : isOvertimeRunning
                       ? "OVERTIME RUNNING"
                       : "TIMER RUNNING"
                     : isAfterHours
@@ -462,6 +462,9 @@ export default function TimeSheetPage() {
           )}
         </div>
       </div>
+
+      {/* Add time by hand (Section 4: Time Sheet) */}
+      <ManualTimeEntryForm projects={projects} onSaved={fetchTimeData} />
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

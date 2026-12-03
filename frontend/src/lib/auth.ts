@@ -5,7 +5,10 @@
 
 // Re-export token utilities and types
 export {
-  JWT_SECRET,
+  getJwtSecret,
+  signSocketToken,
+  isInternalRequest,
+  getInternalApiSecret,
   type SessionPayload,
   hashToken,
   generateSecureToken,

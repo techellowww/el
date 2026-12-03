@@ -312,11 +312,34 @@ export default function ProposalsPage() {
     }
   };
 
-  const copyPublicLink = (tokenHash: string, id: string) => {
-    const url = `${window.location.origin}/proposal/${tokenHash}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2500);
+  // Only a hash of each client link is stored, so the original link cannot be shown again.
+  // Copying issues a NEW link; the link the client already has stops working.
+  const copyPublicLink = async (id: string) => {
+    if (
+      !window.confirm(
+        "Create a new client link and copy it?\n\nThe link the client already received will stop working, so send them the new one."
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/proposals/${id}/link`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        window.alert(data?.error || "Could not create a new client link.");
+        return;
+      }
+      const url = data.url.startsWith("http") ? data.url : `${window.location.origin}${data.url}`;
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        window.prompt("Copy the new client link:", url);
+      }
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2500);
+    } catch {
+      window.alert("Could not create a new client link. Check your connection and try again.");
+    }
   };
 
   if (!isAdmin) {
@@ -514,21 +537,32 @@ export default function ProposalsPage() {
                           </button>
                         )}
 
+                        {prop.status === "SIGNED" && (
+                          <a
+                            href={`/api/proposals/${prop.id}/pdf`}
+                            data-testid={`signed-pdf-${prop.id}`}
+                            className="px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 text-xs font-medium transition inline-flex items-center"
+                            title="Download signed PDF with audit page"
+                          >
+                            Signed PDF
+                          </a>
+                        )}
+
                         {prop.tokenHash && (
                           <>
                             <button
-                              onClick={() => copyPublicLink(prop.tokenHash, prop.id)}
+                              onClick={() => copyPublicLink(prop.id)}
                               className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition cursor-pointer"
-                              title="Copy Client Link"
+                              title="Create a new client link and copy it (the old link stops working)"
                             >
                               {copiedId === prop.id ? <Check className="w-3 h-3 inline text-green-600" /> : <Copy className="w-3 h-3 inline" />}
                             </button>
                             <a
-                              href={`/proposal/${prop.tokenHash}`}
+                              href={`/proposals/${prop.id}/preview`}
                               target="_blank"
                               rel="noreferrer"
                               className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition inline-flex items-center"
-                              title="Open Public Proposal"
+                              title="Preview what the client sees"
                             >
                               <ExternalLink className="w-3 h-3" />
                             </a>

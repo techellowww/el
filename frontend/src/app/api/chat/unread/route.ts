@@ -1,23 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser } from '@/lib/server/auth';
 import { prisma } from '@/lib/prisma';
-
-async function getOrCreateGeneralClient(accountId: string, email?: string) {
-  let genClient = await prisma.client.findFirst({
-    where: { accountId, company: '__INTERNAL_GENERAL_TEAM__' },
-  });
-  if (!genClient) {
-    genClient = await prisma.client.create({
-      data: {
-        accountId,
-        name: 'General Agency Team',
-        email: email || 'general-team@agency.local',
-        company: '__INTERNAL_GENERAL_TEAM__',
-      },
-    });
-  }
-  return genClient;
-}
+import { getChannelStats, getOrCreateGeneralClient } from '@/lib/server/chatStats';
 
 // GET /api/chat/unread -> Returns real-time unread counts per channel and total for authenticated user
 export async function GET(request: Request) {
@@ -27,12 +11,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const generalClient = await getOrCreateGeneralClient(user.accountId, user.email);
-
     // Query accessible clients and projects for this user
     const clientWhere: any = {
       accountId: user.accountId,
-      company: { not: '__INTERNAL_GENERAL_TEAM__' },
+      OR: [{ company: null }, { company: { not: '__INTERNAL_GENERAL_TEAM__' } }],
     };
     if (user.role === 'EMPLOYEE') {
       clientWhere.assignments = {
@@ -40,81 +22,28 @@ export async function GET(request: Request) {
       };
     }
 
-    const accessibleClients = await prisma.client.findMany({
-      where: clientWhere,
-      select: {
-        id: true,
-        name: true,
-        projects: {
-          select: { id: true, name: true },
-        },
-      },
+    const [generalClient, accessibleClients] = await Promise.all([
+      getOrCreateGeneralClient(user.accountId, user.email),
+      prisma.client.findMany({
+        where: clientWhere,
+        select: { id: true, projects: { select: { id: true } } },
+      }),
+    ]);
+
+    // One query for every channel's unread count
+    const projectIds = accessibleClients.flatMap((c: any) => c.projects.map((p: any) => p.id));
+    const stats = await getChannelStats({
+      accountId: user.accountId,
+      userId: user.id,
+      generalClientId: generalClient.id,
+      clientIds: accessibleClients.map((c: any) => c.id),
+      projectIds,
     });
 
-    // Fetch user's message read receipts
-    const userReads = await prisma.messageRead.findMany({
-      where: { accountId: user.accountId, userId: user.id },
-    });
-    const readMap = new Map<string, Date>();
-    userReads.forEach((r: any) => {
-      readMap.set(r.clientId, r.lastReadAt);
-    });
-
-    const unreadCounts: Record<string, number> = {};
-
-    // 1. General channel unread count
-    const generalLastRead = readMap.get(generalClient.id);
-    const generalUnread = await prisma.message.count({
-      where: {
-        accountId: user.accountId,
-        clientId: generalClient.id,
-        projectId: null,
-        isInternalNote: true,
-        isDeleted: false,
-        OR: [
-          { senderUserId: { not: user.id } },
-          { senderUserId: null },
-        ],
-        ...(generalLastRead ? { createdAt: { gt: generalLastRead } } : {}),
-      },
-    });
-    unreadCounts['general'] = generalUnread;
-
-    // 2. Client & Project channels
+    const unreadCounts: Record<string, number> = { general: stats.get(generalClient.id)?.unread || 0 };
     for (const client of accessibleClients) {
-      const clientLastRead = readMap.get(client.id);
-      const clientUnread = await prisma.message.count({
-        where: {
-          accountId: user.accountId,
-          clientId: client.id,
-          projectId: null,
-          isInternalNote: false,
-          isDeleted: false,
-          OR: [
-            { senderUserId: { not: user.id } },
-            { senderUserId: null },
-          ],
-          ...(clientLastRead ? { createdAt: { gt: clientLastRead } } : {}),
-        },
-      });
-      unreadCounts[client.id] = clientUnread;
-
-      for (const proj of client.projects) {
-        const projLastRead = readMap.get(proj.id) || clientLastRead;
-        const projUnread = await prisma.message.count({
-          where: {
-            accountId: user.accountId,
-            projectId: proj.id,
-            isDeleted: false,
-            OR: [
-              { senderUserId: { not: user.id } },
-              { senderUserId: null },
-            ],
-            ...(projLastRead ? { createdAt: { gt: projLastRead } } : {}),
-          },
-        });
-        unreadCounts[proj.id] = projUnread;
-      }
+      unreadCounts[client.id] = stats.get(client.id)?.unread || 0;
+      for (const proj of client.projects) unreadCounts[proj.id] = stats.get(proj.id)?.unread || 0;
     }
 
     const totalUnreadCount = Object.values(unreadCounts).reduce((acc, c) => acc + (c || 0), 0);

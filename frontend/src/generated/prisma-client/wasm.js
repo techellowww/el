@@ -209,6 +209,8 @@ exports.Prisma.TimeEntryScalarFieldEnum = {
   stoppedAt: 'stoppedAt',
   durationSeconds: 'durationSeconds',
   isRunning: 'isRunning',
+  pausedAt: 'pausedAt',
+  pausedSeconds: 'pausedSeconds',
   isLocked: 'isLocked',
   invoiceId: 'invoiceId',
   createdAt: 'createdAt',

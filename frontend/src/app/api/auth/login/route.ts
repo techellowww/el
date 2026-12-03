@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma';
 import { verifyPassword, generateToken, setAuthCookie } from '@/lib/server/auth';
 import { logAuditEvent } from '@/lib/server/audit';
 
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -24,8 +27,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await prisma.user.findFirst({
-      where: { email: email.toLowerCase().trim() },
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const clientIp = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || '127.0.0.1';
+
+    // Brute-force protection (database-backed so it also works across serverless instances):
+    // max LOGIN_MAX_FAILURES failed attempts per email within LOGIN_WINDOW_MS.
+    const windowStart = new Date(Date.now() - LOGIN_WINDOW_MS);
+    const recentFailures = await prisma.auditLog.count({
+      where: { action: 'LOGIN_FAILED', entityType: 'LoginAttempt', entityId: normalizedEmail, createdAt: { gte: windowStart } },
+    });
+    if (recentFailures >= LOGIN_MAX_FAILURES) {
+      return NextResponse.json(
+        { error: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.' },
+        { status: 429 }
+      );
+    }
+
+    // Email is unique per account only, so check every account that has this email
+    const candidates = await prisma.user.findMany({
+      where: { email: normalizedEmail },
       include: {
         account: {
           select: {
@@ -38,25 +58,39 @@ export async function POST(request: Request) {
       },
     });
 
+    let user: (typeof candidates)[number] | null = null;
+    for (const candidate of candidates) {
+      if (await verifyPassword(password, candidate.passwordHash)) {
+        user = candidate;
+        break;
+      }
+    }
+
     if (!user) {
+      // Record the failure against each account that owns this email (no row when the email is unknown)
+      for (const candidate of candidates) {
+        await prisma.auditLog.create({
+          data: {
+            accountId: candidate.accountId,
+            userId: candidate.id,
+            action: 'LOGIN_FAILED',
+            entityType: 'LoginAttempt',
+            entityId: normalizedEmail,
+            ipAddress: clientIp,
+          },
+        }).catch(() => null);
+      }
       return NextResponse.json(
         { error: 'Invalid email or password' },
         { status: 401 }
       );
     }
 
+    // Only reveal the deactivated state after the correct password was supplied (prevents account enumeration)
     if (!user.isActive) {
       return NextResponse.json(
         { error: 'Your account has been deactivated. Please contact an administrator.' },
         { status: 403 }
-      );
-    }
-
-    const isMatch = await verifyPassword(password, user.passwordHash);
-    if (!isMatch) {
-      return NextResponse.json(
-        { error: 'Invalid email or password' },
-        { status: 401 }
       );
     }
 
@@ -108,7 +142,7 @@ export async function POST(request: Request) {
         targetId: user.id,
         mandatoryReason: 'User authenticated successfully',
         details: { email: user.email, role: user.role },
-        ipAddress: request.headers.get('x-forwarded-for') || '127.0.0.1',
+        ipAddress: clientIp,
       });
     } catch {
       // Audit log soft fail if schema differences
@@ -117,7 +151,6 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       user: payload,
-      token,
     });
 
     setAuthCookie(response, token);

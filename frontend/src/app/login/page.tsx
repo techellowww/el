@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore, useTimerStore } from '@/lib/store';
 import { Lock, Mail, ArrowRight, ShieldCheck, UserCheck, AlertCircle } from 'lucide-react';
 
+const SHOW_DEMO_ACCOUNTS =
+  process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === 'true';
+
 export default function LoginPage() {
   const router = useRouter();
   const { setUser } = useAuthStore();
@@ -128,7 +131,8 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Demo Login Preset Buttons */}
+          {/* Quick Demo Login Preset Buttons (development only: never shown in production builds) */}
+          {SHOW_DEMO_ACCOUNTS && (
           <div className="mt-8 pt-6 border-t border-border">
             <p className="label-text text-text-secondary font-semibold mb-3 text-center uppercase tracking-wider">
               Quick 1-Click ClientHub Accounts
@@ -176,6 +180,7 @@ export default function LoginPage() {
               Default password for all demo accounts: <code className="text-text-primary font-mono font-medium">Password@123</code>
             </p>
           </div>
+          )}
         </div>
       </div>
     </div>

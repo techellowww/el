@@ -1,28 +1,20 @@
 import { prisma } from "@/lib/db";
 import { getClientByPortalToken } from "@/lib/auth";
-
-// Rate limiting in-memory store: Map<identifier, timestamp[]>
-const postRateLimitMap = new Map<string, number[]>();
-
-export function checkChatRateLimit(identifier: string, maxPerMinute = 20): boolean {
-  const now = Date.now();
-  const windowStart = now - 60000;
-  const timestamps = (postRateLimitMap.get(identifier) || []).filter((t) => t > windowStart);
-
-  if (timestamps.length >= maxPerMinute) {
-    return false; // Rate limit exceeded!
-  }
-
-  timestamps.push(now);
-  postRateLimitMap.set(identifier, timestamps);
-  return true;
-}
+import {
+  CLIENT_MESSAGES_PER_MINUTE,
+  MESSAGE_EDIT_WINDOW_MS,
+  assertChatRateLimit,
+  formatStaffMessage,
+  notifyChatServer,
+  portalAttachmentPath,
+  validateAttachment,
+} from "@/services/chatShared";
 
 /**
  * Client-facing chat access via portal token:
  * - Identifies client by portal token without login
  * - Name taken from client record, never typed in
- * - Rate limit: 20 msgs / min
+ * - Rate limit: 20 msgs / min (database-backed so it holds across server instances)
  */
 export async function postClientMessage(params: {
   portalToken: string;
@@ -34,14 +26,14 @@ export async function postClientMessage(params: {
 }) {
   const client = await getClientByPortalToken(params.portalToken);
 
-  // Rate limit by client ID
-  if (!checkChatRateLimit(`client:${client.id}`, 20)) {
-    throw new Error("Rate limit exceeded. You may only post up to 20 messages per minute.");
-  }
+  await assertChatRateLimit(
+    { accountId: client.accountId, clientId: client.id, senderType: "CLIENT" },
+    CLIENT_MESSAGES_PER_MINUTE
+  );
 
-  if (params.attachmentSize && params.attachmentSize > 10 * 1024 * 1024) {
-    throw new Error("File attachment exceeds 10 MB limit.");
-  }
+  const attachment = validateAttachment({ attachmentUrl: params.attachmentUrl, attachmentName: params.attachmentName });
+  const content = (params.content || "").trim() || attachment?.name || "";
+  if (!content) throw new Error("Message content or file attachment is required");
 
   // Ensure project strictly belongs to this client and account
   let validProjectId: string | null = null;
@@ -60,71 +52,86 @@ export async function postClientMessage(params: {
       projectId: validProjectId,
       senderType: "CLIENT",
       clientSenderName: client.name,
-      content: params.content.trim(),
-      attachmentUrl: params.attachmentUrl || null,
-      attachmentName: params.attachmentName || null,
-      attachmentSize: params.attachmentSize || null,
+      content,
+      attachmentUrl: attachment?.dataUrl || null,
+      attachmentName: attachment?.name || null,
+      attachmentSize: attachment?.size || null,
       isInternalNote: false,
     },
   });
 
   // Real-time broadcast to agency team via chat server
   const conversationId = validProjectId || client.id;
-  const messageItem = {
-    id: message.id,
+  notifyChatServer({
+    accountId: client.accountId,
     conversationId,
-    content: message.content,
-    message: message.content,
-    senderId: client.id,
-    senderType: 'CLIENT' as const,
-    clientSenderName: client.name,
-    sender: {
-      id: client.id,
-      name: client.name,
-      role: 'CLIENT',
-      employeeId: '',
+    message: formatStaffMessage({ ...message, client }, conversationId),
+  });
+
+  return {
+    message: {
+      id: message.id,
+      content: message.content,
+      senderType: message.senderType,
+      createdAt: message.createdAt,
+      attachmentUrl: message.attachmentUrl ? portalAttachmentPath(params.portalToken, message.id) : null,
+      attachmentName: message.attachmentName,
     },
-    isEdited: false,
-    isDeleted: false,
-    createdAt: message.createdAt.toISOString(),
+    client: { id: client.id, name: client.name },
   };
-
-  try {
-    const chatServerUrl = process.env.CHAT_SERVER_URL || process.env.NEXT_PUBLIC_CHAT_SERVER_URL || 'http://localhost:5001';
-    fetch(`${chatServerUrl}/api/internal/chat/broadcast`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accountId: client.accountId,
-        conversationId,
-        message: messageItem,
-      }),
-    }).catch(() => {});
-  } catch {}
-
-  return { message, client };
 }
 
 /**
  * Get chat messages for a client portal token:
- * Client only sees non-internal, non-deleted messages
+ * Client only sees non-internal messages (internal notes stay hidden from clients).
  */
-export async function getClientMessages(portalToken: string) {
+export async function getClientMessages(portalToken: string, options: { markRead?: boolean } = {}) {
   const client = await getClientByPortalToken(portalToken);
 
-  const messages = await prisma.message.findMany({
+  // The client has the chat open: record that they have read up to now (used for the 10-minute unread email)
+  if (options.markRead) {
+    const existingRead = await prisma.messageRead.findFirst({
+      where: { clientId: client.id, isClient: true, userId: null },
+      select: { id: true },
+    });
+    if (existingRead) {
+      await prisma.messageRead.update({ where: { id: existingRead.id }, data: { lastReadAt: new Date() } });
+    } else {
+      await prisma.messageRead.create({
+        data: { accountId: client.accountId, clientId: client.id, userId: null, isClient: true, lastReadAt: new Date() },
+      });
+    }
+  }
+
+  const newestFirst = await prisma.message.findMany({
     where: {
       accountId: client.accountId,
       clientId: client.id,
       isInternalNote: false,
     },
-    orderBy: { createdAt: "asc" },
-    include: {
-      senderUser: {
-        select: { id: true, name: true, role: true },
-      },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    select: {
+      id: true,
+      content: true,
+      isDeleted: true,
+      senderType: true,
+      clientSenderName: true,
+      attachmentName: true,
+      attachmentSize: true,
+      // Only whether an attachment exists; the bytes are served by the attachment route
+      attachmentUrl: false,
+      createdAt: true,
+      editedAt: true,
+      senderUser: { select: { id: true, name: true, role: true } },
     },
   });
+  const withAttachment = await prisma.message.findMany({
+    where: { id: { in: newestFirst.map((m: any) => m.id) }, attachmentUrl: { not: null } },
+    select: { id: true },
+  });
+  const hasAttachment = new Set(withAttachment.map((m: any) => m.id));
+  const messages = newestFirst.reverse();
 
   return {
     client: {
@@ -139,8 +146,8 @@ export async function getClientMessages(portalToken: string) {
       isDeleted: m.isDeleted,
       senderType: m.senderType,
       senderName: m.senderType === "CLIENT" ? m.clientSenderName || client.name : m.senderUser?.name || "Agency Team",
-      attachmentUrl: m.isDeleted ? null : m.attachmentUrl,
-      attachmentName: m.attachmentName,
+      attachmentUrl: !m.isDeleted && hasAttachment.has(m.id) ? portalAttachmentPath(portalToken, m.id) : null,
+      attachmentName: !m.isDeleted && hasAttachment.has(m.id) ? m.attachmentName || "attachment" : null,
       createdAt: m.createdAt,
       editedAt: m.editedAt,
     })),
@@ -148,8 +155,8 @@ export async function getClientMessages(portalToken: string) {
 }
 
 /**
- * Staff edit message:
- * Per Section 9: "Allow editing for 5 minutes after sending."
+ * Staff edit message (Section 9: "Allow editing for 5 minutes after sending."):
+ * only the author, only within 5 minutes, and never to empty content.
  */
 export async function editMessage(params: {
   messageId: string;
@@ -158,6 +165,9 @@ export async function editMessage(params: {
   isAdmin: boolean;
   newContent: string;
 }) {
+  const newContent = (params.newContent || "").trim();
+  if (!newContent) throw new Error("Message content cannot be empty.");
+
   const message = await prisma.message.findFirst({
     where: { id: params.messageId, accountId: params.accountId },
   });
@@ -166,21 +176,20 @@ export async function editMessage(params: {
     throw new Error("Message not found or has been deleted.");
   }
 
-  if (message.senderUserId !== params.userId && !params.isAdmin) {
+  if (message.senderType !== "TEAM" || message.senderUserId !== params.userId) {
     throw new Error("You can only edit your own messages.");
   }
 
-  // 5-MINUTE EDIT LIMIT (Section 9)
-  const diffMinutes = (Date.now() - new Date(message.createdAt).getTime()) / 60000;
-  if (diffMinutes > 5 && !params.isAdmin) {
+  if (Date.now() - new Date(message.createdAt).getTime() > MESSAGE_EDIT_WINDOW_MS) {
     throw new Error("Messages can only be edited within 5 minutes of sending.");
   }
 
   const updated = await prisma.message.update({
     where: { id: params.messageId },
-    data: {
-      content: params.newContent.trim(),
-      editedAt: new Date(),
+    data: { content: newContent, editedAt: new Date() },
+    include: {
+      senderUser: { select: { id: true, name: true, role: true } },
+      client: { select: { id: true, name: true, company: true } },
     },
   });
 
@@ -195,7 +204,7 @@ export async function deleteMessage(messageId: string, accountId: string, userId
     where: { id: messageId, accountId },
   });
 
-  if (!message) throw new Error("Message not found");
+  if (!message || message.isDeleted) throw new Error("Message not found");
   if (message.senderUserId !== userId && !isAdmin) {
     throw new Error("You can only delete your own messages");
   }
@@ -206,3 +215,12 @@ export async function deleteMessage(messageId: string, accountId: string, userId
   });
 }
 
+/** Conversation id the chat UI uses for a stored message. */
+export async function conversationIdForMessage(m: { clientId: string; projectId: string | null; accountId: string }) {
+  if (m.projectId) return m.projectId;
+  const general = await prisma.client.findFirst({
+    where: { id: m.clientId, accountId: m.accountId, company: "__INTERNAL_GENERAL_TEAM__" },
+    select: { id: true },
+  });
+  return general ? "general" : m.clientId;
+}

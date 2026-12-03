@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 import { prisma } from '../prisma';
-import { JWT_SECRET } from '../auth/token';
+import { getJwtSecret, SESSION_TTL_SECONDS } from '../auth/token';
 
 export interface AuthUser {
   id: string;
@@ -35,12 +35,15 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 export function generateToken(payload: AuthUser): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_TTL_SECONDS });
 }
 
 export function verifyToken(token: string): AuthUser | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as AuthUser;
+    const decoded = jwt.verify(token, getJwtSecret()) as any;
+    // Purpose-scoped tokens (socket handshake tokens) are never valid API sessions
+    if (!decoded || decoded.purpose) return null;
+    return decoded as AuthUser;
   } catch {
     return null;
   }

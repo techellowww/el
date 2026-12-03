@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { getSessionUser } from "@/lib/auth/session";
 import { requireAdmin } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
@@ -92,7 +93,7 @@ export async function PATCH(
           accountId: session.accountId,
           proposalId: existing.id,
           versionNumber: nextVersionNumber,
-          contentHtml: contentHtml ?? latest.contentHtml,
+          contentHtml: typeof contentHtml === "string" ? sanitizeHtml(contentHtml) : latest.contentHtml,
           contentJson: contentJson ?? latest.contentJson,
           isLocked: false,
         },
@@ -114,7 +115,7 @@ export async function PATCH(
       await prisma.proposalVersion.update({
         where: { id: latest.id },
         data: {
-          contentHtml: contentHtml ?? latest.contentHtml,
+          contentHtml: typeof contentHtml === "string" ? sanitizeHtml(contentHtml) : latest.contentHtml,
           contentJson: contentJson ?? latest.contentJson,
         },
       });

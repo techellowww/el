@@ -23,6 +23,8 @@ import {
 
 export default function ClientsPage() {
   const { user } = useAuthStore();
+  // Live unread chat counts per conversation (client channel + its project channels), kept by the chat drawer
+  const unreadCounts = useChatStore((s) => s.unreadCounts);
   const cachedClients = getCachedData<{ clients: any[] }>("/api/clients")?.clients;
   const cachedEmployees = getCachedData<{ employees: any[] }>("/api/employees")?.employees;
   const [clients, setClients] = useState<any[]>(() => cachedClients || []);
@@ -403,6 +405,20 @@ export default function ClientsPage() {
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Chat</span>
+                    {(() => {
+                      const unread =
+                        (unreadCounts[c.id] || 0) +
+                        (c.projects || []).reduce((sum: number, p: any) => sum + (unreadCounts[p.id] || 0), 0);
+                      return unread > 0 ? (
+                        <span
+                          data-testid={`client-unread-${c.id}`}
+                          className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center"
+                          title={`${unread} unread message${unread === 1 ? "" : "s"}`}
+                        >
+                          {unread > 99 ? "99+" : unread}
+                        </span>
+                      ) : null;
+                    })()}
                   </button>
                 </div>
               </div>

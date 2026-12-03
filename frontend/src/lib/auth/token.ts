@@ -1,7 +1,17 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
-export const JWT_SECRET = process.env.JWT_SECRET || "el_app_super_secure_jwt_secret_key_2026_xyz_production_ready";
+/**
+ * Resolve the JWT signing secret from the environment.
+ * There is intentionally no hardcoded fallback: a known default secret would let anyone forge admin sessions.
+ */
+export function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !secret.trim()) {
+    throw new Error("JWT_SECRET is not configured. Set it in the environment (it must match the chat server's JWT_SECRET).");
+  }
+  return secret;
+}
 
 export interface SessionPayload {
   userId: string;
@@ -10,6 +20,12 @@ export interface SessionPayload {
   name: string;
   role: "ADMIN" | "EMPLOYEE";
 }
+
+/** Session lifetime matches the session cookie lifetime (7 days). */
+export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+/** Short-lived token handed to the browser only for the Socket.IO handshake. */
+export const SOCKET_TOKEN_TTL_SECONDS = 5 * 60;
 
 /**
  * Deterministically hash client portal tokens or proposal/invoice tokens with SHA-256
@@ -29,16 +45,24 @@ export function generateSecureToken(byteLength: number = 32): string {
  * Sign JWT session cookie
  */
 export function signSession(payload: SessionPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "30d" });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_TTL_SECONDS });
 }
 
 /**
- * Verify JWT session cookie
+ * Sign a short-lived, socket-only token. It cannot be used as an API session.
+ */
+export function signSocketToken(userId: string, accountId: string): string {
+  return jwt.sign({ userId, accountId, purpose: "socket" }, getJwtSecret(), { expiresIn: SOCKET_TOKEN_TTL_SECONDS });
+}
+
+/**
+ * Verify JWT session cookie. Purpose-scoped tokens (e.g. socket tokens) are rejected.
  */
 export function verifySession(token: string): SessionPayload | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
+    const decoded = jwt.verify(token, getJwtSecret()) as any;
     if (!decoded || (!decoded.userId && !decoded.id)) return null;
+    if (decoded.purpose) return null;
     return {
       userId: decoded.userId || decoded.id,
       accountId: decoded.accountId,
@@ -49,4 +73,33 @@ export function verifySession(token: string): SessionPayload | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Shared secret used for server-to-server calls (cron trigger, chat broadcast).
+ * Uses INTERNAL_API_SECRET when set, otherwise an HMAC derived from JWT_SECRET (which both servers already share).
+ */
+export function getInternalApiSecret(): string {
+  const explicit = process.env.INTERNAL_API_SECRET || process.env.CRON_SECRET;
+  if (explicit && explicit.trim()) return explicit.trim();
+  return crypto.createHmac("sha256", getJwtSecret()).update("el-internal-api-v1").digest("hex");
+}
+
+/** Constant-time check of an internal-call secret. */
+export function isValidInternalSecret(candidate: string | null | undefined): boolean {
+  if (!candidate) return false;
+  const expected = Buffer.from(getInternalApiSecret());
+  const given = Buffer.from(candidate);
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given);
+}
+
+/** Reads the internal secret from `x-internal-secret` or `Authorization: Bearer` (Vercel Cron) headers. */
+export function isInternalRequest(request: Request): boolean {
+  const header = request.headers.get("x-internal-secret");
+  if (isValidInternalSecret(header)) return true;
+  const auth = request.headers.get("authorization");
+  if (auth && auth.startsWith("Bearer ")) {
+    return isValidInternalSecret(auth.slice(7).trim());
+  }
+  return false;
 }
