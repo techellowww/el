@@ -35,7 +35,3 @@ export function invalidateServerCache(pattern: string): void {
     }
   }
 }
-
-export function clearServerCache(): void {
-  serverCache.clear();
-}

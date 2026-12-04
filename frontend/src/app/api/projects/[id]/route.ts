@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireClientAccess, requireAdmin, NotFoundError } from "@/lib/auth/access";
+import { errorResponse, requireSession } from "@/lib/api";
+import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
-import { getSubProjectsByProject } from "@/lib/server/subProjectService";
+import { getSubProjectsByProject } from "@/services/subProjectService";
 import { invalidateProjectsCache } from "@/app/api/projects/route";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 
@@ -41,10 +39,7 @@ export async function GET(
   try {
     await requireClientAccess(session, project.clientId);
   } catch (error: any) {
-    if (error instanceof NotFoundError || error.statusCode === 404) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    return errorResponse(error, { notFound: "Project not found" });
   }
 
   const subProjects = await getSubProjectsByProject(project.id);
@@ -55,16 +50,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 
@@ -132,11 +119,7 @@ export async function PATCH(
 
     return NextResponse.json({ project: updated });
   } catch (error: any) {
-    if (error instanceof NotFoundError || error.statusCode === 404) {
-      return NextResponse.json({ error: "Client not found" }, { status: 404 });
-    }
-    console.error("Update project error:", error);
-    return NextResponse.json({ error: "Failed to update project" }, { status: 500 });
+    return errorResponse(error, { notFound: "Client not found", fallback: "Failed to update project", label: "Update project error" });
   }
 }
 
@@ -144,16 +127,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 

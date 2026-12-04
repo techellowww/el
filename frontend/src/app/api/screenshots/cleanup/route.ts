@@ -1,18 +1,14 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
-import { cleanupOldScreenshots } from '@/lib/server/screenshotGenerator';
+import { requireSession } from "@/lib/api";
+import { cleanupOldScreenshots } from '@/services/screenshotCleanup';
 
 export async function POST(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
-    const result = await cleanupOldScreenshots();
+    // Only this Admin's account is cleaned
+    const result = await cleanupOldScreenshots({ userId: user.userId });
     const backupMsg = result.backedUpCount > 0 ? ` (Auto-backed up ${result.backedUpCount} screenshot(s) to Drive: ${result.backupDrivePath})` : '';
     return NextResponse.json({
       success: true,

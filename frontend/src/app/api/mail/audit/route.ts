@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAuthUser, requireAdmin } from '@/lib/server/auth';
+import { requireSession } from "@/lib/api";
 import { format } from 'date-fns';
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getAuthUser(req);
-    const authErr = requireAdmin(user);
-    if (authErr) return authErr;
+    const user = await requireSession(req, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const logs = await prisma.emailDeliveryLog.findMany({
       orderBy: { createdAt: 'desc' },

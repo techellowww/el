@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { decodeStoredAttachment } from "@/services/chatShared";
+import { GENERAL_TEAM_COMPANY } from "@/constants";
 
 // GET /api/chat/attachments/:id -> download a chat attachment (staff session, same account, assigned client)
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSessionUser(request);
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
   const { id } = await params;
 
   const message = await prisma.message.findFirst({
@@ -15,7 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   });
   if (!message?.attachmentUrl) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  if (session.role === "EMPLOYEE" && message.client?.company !== "__INTERNAL_GENERAL_TEAM__") {
+  if (session.role === "EMPLOYEE" && message.client?.company !== GENERAL_TEAM_COMPANY) {
     const assignment = await prisma.clientAssignment.findUnique({
       where: { clientId_userId: { clientId: message.clientId, userId: session.userId } },
     });

@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { createCalendarEvent } from "@/lib/server/calendarService";
+import { requireClientAccess } from "@/lib/auth/access";
+import { createCalendarEvent } from "@/services/calendarService";
 
 // GET /api/events (Admin & Employee)
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const { searchParams } = new URL(request.url);
   const clientId = searchParams.get("clientId");
@@ -56,10 +55,8 @@ export async function GET(request: Request) {
 
 // POST /api/events (Admin & Employee)
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json();
@@ -93,6 +90,17 @@ export async function POST(request: Request) {
     }
 
     let effectiveClientId = clientId || null;
+
+    // A client given directly must belong to this account (and to the employee's assigned clients),
+    // otherwise another account's client could be linked to the event and shown in this calendar.
+    if (effectiveClientId) {
+      try {
+        await requireClientAccess(session, effectiveClientId);
+      } catch {
+        return NextResponse.json({ error: "Client not found" }, { status: 404 });
+      }
+    }
+
     const mergedAttendees: any[] = Array.isArray(attendees) ? [...attendees] : [];
     const empIdsToInclude = Array.isArray(selectedEmployeeIds)
       ? selectedEmployeeIds

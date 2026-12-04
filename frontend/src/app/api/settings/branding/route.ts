@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { getServerCache, setServerCache } from "@/lib/server/apiServerCache";
+import { getServerCache, setServerCache } from "@/services/apiServerCache";
 
 export const dynamic = 'force-dynamic';
 
 // GET /api/settings/branding (Accessible by all authenticated users: Admin and Employee)
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized: Session required" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const cacheKey = `branding:${session.accountId}`;
   const cached = getServerCache<any>(cacheKey);

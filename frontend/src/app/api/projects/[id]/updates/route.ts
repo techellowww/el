@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 
@@ -7,10 +7,8 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 

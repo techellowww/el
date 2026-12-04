@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getClientMessages, postClientMessage } from "@/lib/server/chatService";
+import { getClientMessages, postClientMessage } from "@/services/chatService";
 
 // GET /api/portal/[token]/chat -> Get messages for client
 export async function GET(

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getInvoiceByToken } from "@/lib/server/invoiceService";
+import { getInvoiceByToken } from "@/services/invoiceService";
 
 export async function GET(
   request: Request,

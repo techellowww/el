@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/access";
+import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { EXCLUDE_GENERAL_TEAM } from "@/constants";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/employees
 export async function GET(request?: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   // Non-admin employees only receive minimal active teammate directory (for calendar attendee selection),
   // without emails, phones, assigned clients, tracked hours, or active timers.
@@ -89,7 +87,8 @@ export async function GET(request?: Request) {
       prisma.client.findMany({
         where: {
           accountId: session.accountId,
-          NOT: { company: "__INTERNAL_GENERAL_TEAM__" },
+          // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
+        ...EXCLUDE_GENERAL_TEAM,
         },
         select: { id: true, name: true, company: true },
         orderBy: { name: "asc" },
@@ -136,7 +135,8 @@ export async function GET(request?: Request) {
         prisma.client.findMany({
           where: {
             accountId: session.accountId,
-            NOT: { company: "__INTERNAL_GENERAL_TEAM__" },
+            // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
+        ...EXCLUDE_GENERAL_TEAM,
           },
           select: { id: true, name: true, company: true },
           orderBy: { name: "asc" },
@@ -197,16 +197,8 @@ export async function GET(request?: Request) {
 
 // POST /api/employees
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const body = await request.json();
   const { name, email, password, role, assignedClientIds } = body;

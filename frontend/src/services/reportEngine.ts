@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 
 export function formatDurationHours(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600);

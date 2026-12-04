@@ -1,24 +1,15 @@
 import { NextResponse } from "next/server";
+import { requireSession } from "@/lib/api";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
-import { sendProposal, deleteProposal } from "@/lib/server/proposalService";
+import { sendProposal, deleteProposal } from "@/services/proposalService";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
   const proposal = await prisma.proposal.findFirst({
@@ -42,16 +33,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
   const body = await request.json();
@@ -136,7 +119,7 @@ export async function PATCH(
     console.error(`Proposal action [${action}] error:`, err);
     return NextResponse.json(
       { error: err.message || "Failed to process proposal action" },
-      { status: 400 }
+      { status: /not found/i.test(err?.message || "") ? 404 : 400 }
     );
   }
 }
@@ -145,16 +128,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 
@@ -165,7 +140,7 @@ export async function DELETE(
     console.error(`Failed to delete proposal ${id}:`, err);
     return NextResponse.json(
       { error: err.message || "Failed to delete proposal" },
-      { status: 400 }
+      { status: /not found/i.test(err?.message || "") ? 404 : 400 }
     );
   }
 }

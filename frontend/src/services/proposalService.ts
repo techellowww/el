@@ -1,8 +1,9 @@
 import crypto from "crypto";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { generateSecureToken, hashToken } from "@/lib/auth";
 import { queueNotification } from "./notificationService";
+import { assertOwnedRecords } from "./ownership";
 
 export interface ProposalPriceItem {
   name: string;
@@ -160,6 +161,7 @@ Format your response with the following sections in clean HTML:
  * Creates a DRAFT proposal with version 1
  */
 export async function createDraftProposal(params: CreateProposalParams) {
+  await assertOwnedRecords({ accountId: params.accountId, clientId: params.clientId, projectId: params.projectId });
   const proposal = await prisma.proposal.create({
     data: {
       accountId: params.accountId,

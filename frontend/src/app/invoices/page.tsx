@@ -17,7 +17,7 @@ import {
   Check,
   AlertCircle,
 } from "lucide-react";
-import { ConfirmModal } from "@/components/MiniModal";
+import { ConfirmModal } from "@/components/ui/MiniModal";
 import { invoiceDueInfo } from "@/lib/invoiceDue";
 
 interface InvoiceItem {
@@ -371,7 +371,10 @@ export default function InvoicesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to delete invoices");
 
-      setActionSuccessMsg(`${data.count || selectedIds.length} invoice(s) deleted successfully.`);
+      const skippedNote = data.skipped
+        ? ` ${data.skipped} sent, paid or void invoice(s) were kept: only drafts can be deleted (void a sent invoice instead).`
+        : "";
+      setActionSuccessMsg(`${data.count || 0} draft invoice(s) deleted.${skippedNote}`);
       setTimeout(() => setActionSuccessMsg(null), 4000);
       setSelectedIds([]);
       setShowBulkDeleteModal(false);
@@ -384,8 +387,10 @@ export default function InvoicesPage() {
     }
   };
 
+  // Invoiced = sent to the client (unpaid or paid). Drafts are not invoiced yet and voided ones are cancelled,
+  // so Total invoiced = Total collected + Pending & unpaid.
   const totalInvoicedCents = invoices
-    .filter((i) => i.status !== "VOID")
+    .filter((i) => i.status === "SENT" || i.status === "PAID")
     .reduce((sum, i) => sum + (i.totalCents || 0), 0);
 
   const totalPaidCents = invoices
@@ -435,26 +440,26 @@ export default function InvoicesPage() {
       )}
 
       {/* Financial Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-5 rounded-2xl bg-white border border-border shadow-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">Total Invoiced</span>
-          <div className="text-2xl font-bold text-text-primary mt-1 font-mono">
+          <div className="text-lg sm:text-2xl font-bold text-text-primary mt-1 font-mono">
             ${(totalInvoicedCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
           </div>
-          <span className="text-xs text-text-secondary mt-1 block">All active invoices</span>
+          <span className="text-xs text-text-secondary mt-1 block">Sent to clients (drafts and void excluded)</span>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-border shadow-xs">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-green-600">Total Collected</span>
-          <div className="text-2xl font-bold text-green-600 mt-1 font-mono">
+          <div className="text-lg sm:text-2xl font-bold text-green-600 mt-1 font-mono">
             ${(totalPaidCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">Paid in full</span>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-border shadow-xs">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-amber-600">Pending & Unpaid</span>
-          <div className="text-2xl font-bold text-amber-600 mt-1 font-mono">
+          <div className="text-lg sm:text-2xl font-bold text-amber-600 mt-1 font-mono">
             ${(totalUnpaidCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">Awaiting client payment</span>
@@ -539,7 +544,7 @@ export default function InvoicesPage() {
         <div className="bg-white rounded-2xl border border-border shadow-xs overflow-hidden flex flex-col">
           {/* Inbuilt Scroll View Container */}
           <div className="overflow-x-auto overflow-y-auto max-h-[480px] sm:max-h-[540px] xl:max-h-[calc(100vh-420px)] min-h-[280px] overscroll-contain">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full min-w-[820px] text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-border shadow-2xs">
                 <tr className="text-text-secondary font-semibold">
                   <th className="py-3.5 px-3 bg-slate-50 sticky top-0 z-10 w-10 text-center">
@@ -670,14 +675,17 @@ export default function InvoicesPage() {
                           </>
                         )}
 
-                        <button
-                          onClick={() => setInvoiceToDelete(inv)}
-                          disabled={actionLoadingId === inv.id}
-                          className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 text-xs font-medium transition cursor-pointer"
-                          title="Delete Invoice"
-                        >
-                          <Trash2 className="w-3 h-3 inline" />
-                        </button>
+                        {/* Only drafts can be deleted; a sent invoice is voided instead so numbers stay in order */}
+                        {inv.status === "DRAFT" && (
+                          <button
+                            onClick={() => setInvoiceToDelete(inv)}
+                            disabled={actionLoadingId === inv.id}
+                            className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 text-xs font-medium transition cursor-pointer"
+                            title="Delete draft invoice"
+                          >
+                            <Trash2 className="w-3 h-3 inline" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

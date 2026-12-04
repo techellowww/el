@@ -1,20 +1,18 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth/session';
-import { requireAdmin, requireClientAccess } from '@/lib/auth/access';
+import { requireSession } from "@/lib/api";
+import { requireClientAccess } from '@/lib/auth/access';
 import { prisma } from '@/lib/prisma';
 import {
   getSubProjectsByProject,
   createSubProject,
-} from '@/lib/server/subProjectService';
+} from '@/services/subProjectService';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const { id: projectId } = await params;
 
@@ -29,7 +27,8 @@ export async function GET(
   try {
     await requireClientAccess(session, project.clientId);
   } catch {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    // Same as an unknown project: an employee is not told that another client's project exists (guide section 3)
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 
   const subProjects = await getSubProjectsByProject(projectId);
@@ -40,16 +39,8 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id: projectId } = await params;
 

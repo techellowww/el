@@ -25,7 +25,7 @@ import {
   Info,
   ExternalLink,
 } from 'lucide-react';
-import { TimePicker12h } from '@/components/TimePicker12h';
+import { TimePicker12h } from '@/components/ui/TimePicker12h';
 
 interface AuditLogItem {
   id: string;
@@ -1381,7 +1381,7 @@ export default function MailModulePage() {
           <table
             id="mail-audit-table"
             data-testid="mail-audit-table"
-            className="w-full text-left border-collapse"
+            className="w-full min-w-[720px] text-left border-collapse"
           >
             <thead>
               <tr className="bg-slate-50 border-b border-border text-[11px] font-bold text-text-secondary uppercase tracking-wider">

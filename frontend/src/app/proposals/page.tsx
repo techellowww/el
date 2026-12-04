@@ -16,7 +16,7 @@ import {
   AlertCircle,
   Trash2,
 } from "lucide-react";
-import { ConfirmModal } from "@/components/MiniModal";
+import { ConfirmModal } from "@/components/ui/MiniModal";
 
 interface PriceItem {
   name: string;
@@ -386,7 +386,7 @@ export default function ProposalsPage() {
       )}
 
       {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">Total Proposals</span>
           <div className="text-2xl font-bold text-text-primary mt-1">{totalProposals}</div>
@@ -456,7 +456,7 @@ export default function ProposalsPage() {
         <div className="bg-white rounded-2xl border border-border shadow-xs overflow-hidden flex flex-col">
           {/* Inbuilt Scroll View Container */}
           <div className="overflow-x-auto overflow-y-auto max-h-[500px] sm:max-h-[560px] xl:max-h-[calc(100vh-360px)] min-h-[280px] overscroll-contain">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full min-w-[760px] text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-border shadow-2xs">
                 <tr className="text-text-secondary font-semibold">
                   <th className="py-3.5 px-3 bg-slate-50 sticky top-0 z-10 w-10 text-center">

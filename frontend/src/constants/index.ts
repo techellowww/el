@@ -2,57 +2,16 @@
  * Global application constants
  */
 
-export const ROLES = {
-  ADMIN: 'ADMIN',
-  EMPLOYEE: 'EMPLOYEE',
-} as const;
-
-export const SESSION_COOKIE_NAME = 'ch_session';
-export const LEGACY_SESSION_COOKIE_NAME = 'el_token';
-
-export const PROJECT_STAGES = [
-  'PLANNING',
-  'IN_PROGRESS',
-  'REVIEW',
-  'COMPLETED',
-  'ON_HOLD',
-] as const;
-
-export const INVOICE_STATUSES = [
-  'DRAFT',
-  'SENT',
-  'PAID',
-  'OVERDUE',
-  'CANCELLED',
-] as const;
-
-export const PROPOSAL_STATUSES = [
-  'DRAFT',
-  'SENT',
-  'VIEWED',
-  'ACCEPTED',
-  'REJECTED',
-] as const;
-
-export const DEFAULT_OFFICE_SCHEDULE = {
-  openingTime: '09:00',
-  closingTime: '18:00',
-  workingDays: 'MON,TUE,WED,THU,FRI',
-  timezone: 'Asia/Kolkata',
-  allowOutsideHours: true,
-  autoCutoffEnabled: true,
-} as const;
-
+/** Keyboard and mouse inactivity limits for a running timer. */
 export const INACTIVITY_THRESHOLDS = {
-  warnMs: 10 * 60 * 1000, // 10 minutes warning
-  autoCutMs: 15 * 60 * 1000, // 15 minutes auto cutoff
+  warnMs: 10 * 60 * 1000, // 10 minutes: warning
+  autoCutMs: 15 * 60 * 1000, // 15 minutes: timer stops automatically
 } as const;
 
-export const PUBLIC_ROUTES = [
-  '/',
-  '/login',
-  '/portal',
-  '/proposal',
-  '/invoice',
-] as const;
+/** Company value of the hidden per-account client record that holds the General team chat. */
+export const GENERAL_TEAM_COMPANY = "__INTERNAL_GENERAL_TEAM__";
 
+/** Prisma client filter that leaves out the General team record (NULL companies are kept). */
+export const EXCLUDE_GENERAL_TEAM = {
+  OR: [{ company: null }, { company: { not: GENERAL_TEAM_COMPANY } }],
+};

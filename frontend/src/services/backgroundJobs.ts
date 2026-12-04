@@ -1,7 +1,11 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { queueNotification, processNotificationQueue } from "./notificationService";
+import { cleanupOldScreenshotsForAllAccounts } from "./screenshotCleanup";
+import { EXCLUDE_GENERAL_TEAM } from "@/constants";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+let lastScreenshotCleanupAt = 0;
 const INVOICE_PRE_DUE_MS = 2 * DAY_MS;
 const INVOICE_OVERDUE_GRACE_MS = 3 * DAY_MS;
 const INVOICE_OVERDUE_INTERVAL_MS = 7 * DAY_MS;
@@ -14,6 +18,7 @@ export async function runClientHubBackgroundJobs() {
     invoiceReminders: 0,
     retainerWarnings: 0,
     unreadChatEmails: 0,
+    screenshotsDeleted: 0,
     queueResult: null as any,
   };
 
@@ -108,7 +113,17 @@ export async function runClientHubBackgroundJobs() {
     console.error("[Job: unreadChatEmails error]:", err.message);
   }
 
-  // 6. Process queued notifications and retry failed emails
+  // 6. Screenshot retention cleanup, per account (at most once an hour)
+  if (now.getTime() - lastScreenshotCleanupAt >= SCREENSHOT_CLEANUP_INTERVAL_MS) {
+    lastScreenshotCleanupAt = now.getTime();
+    try {
+      results.screenshotsDeleted = await cleanupOldScreenshotsForAllAccounts();
+    } catch (err: any) {
+      console.error("[Job: screenshotCleanup error]:", err.message);
+    }
+  }
+
+  // 7. Process queued notifications and retry failed emails
   try {
     results.queueResult = await processNotificationQueue();
   } catch (err: any) {
@@ -253,7 +268,7 @@ async function queueUnreadClientChatEmails(now: Date): Promise<number> {
     where: {
       isInternalNote: false,
       isDeleted: false,
-      client: { OR: [{ company: null }, { company: { not: "__INTERNAL_GENERAL_TEAM__" } }] },
+      client: EXCLUDE_GENERAL_TEAM,
       createdAt: { lte: new Date(now.getTime() - UNREAD_CHAT_DELAY_MS), gte: new Date(now.getTime() - UNREAD_CHAT_LOOKBACK_MS) },
     },
     orderBy: { createdAt: "asc" },

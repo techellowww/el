@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { getSmtpSettings, createTransporter } from "./emailService";
 
 export interface QueueNotificationParams {

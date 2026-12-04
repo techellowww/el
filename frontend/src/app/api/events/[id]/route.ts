@@ -1,24 +1,20 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { jsonError, requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { notifyEventAttendees } from "@/services/calendarService";
 
 async function loadEditableEvent(request: Request, params: Promise<{ id: string }>) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) } as const;
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return { error: session } as const;
   const { id } = await params;
   const event = await prisma.event.findFirst({
     where: { id, accountId: session.accountId },
   });
   if (!event) {
-    return { error: NextResponse.json({ error: "Event not found" }, { status: 404 }) } as const;
+    return { error: jsonError("Event not found", 404) } as const;
   }
   if (session.role !== "ADMIN" && event.createdById !== session.userId) {
-    return {
-      error: NextResponse.json({ error: "Forbidden: You can only change your own events" }, { status: 403 }),
-    } as const;
+    return { error: jsonError("Forbidden: You can only change your own events", 403) } as const;
   }
   return { session, event } as const;
 }

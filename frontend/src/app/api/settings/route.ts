@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/access";
+import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/lib/server/apiServerCache";
+import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -14,16 +13,8 @@ export function invalidateSettingsCache(accountId: string) {
 
 // GET /api/settings (Admin only)
 export async function GET(request?: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const cacheKey = `settings:${session.accountId}`;
   const cached = getServerCache<any>(cacheKey);
@@ -80,16 +71,8 @@ export async function GET(request?: Request) {
 
 // PATCH /api/settings (Branding update)
 export async function PATCH(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const body = await request.json();
   const { name, currency, logoUrl, replyToEmail, emailSettings } = body;
@@ -132,16 +115,8 @@ export async function PATCH(request: Request) {
 
 // DELETE /api/settings (Delete agency logo)
 export async function DELETE(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const url = new URL(request.url);
   const field = url.searchParams.get("field") || "logo";
@@ -177,16 +152,8 @@ export async function DELETE(request: Request) {
 
 // POST /api/settings (Create employee)
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const body = await request.json();
   const { name, email, password, role } = body;

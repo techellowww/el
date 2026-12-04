@@ -1,22 +1,14 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/access";
+import { requireSession } from "@/lib/api";
 import {
   getFailedNotificationAlerts,
   retryFailedNotifications,
   dismissFailedNotifications,
-} from "@/lib/server/notificationService";
+} from "@/services/notificationService";
 
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const alerts = await getFailedNotificationAlerts(session.accountId);
@@ -27,15 +19,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json().catch(() => ({}));
@@ -59,15 +44,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const result = await dismissFailedNotifications(session.accountId);

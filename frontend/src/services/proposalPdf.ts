@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { buildPdf, htmlToPlainText } from "@/lib/simplePdf";
 

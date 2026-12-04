@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
-import { logAuditEvent } from '@/lib/server/audit';
+import { requireSession } from "@/lib/api";
+import { logAuditEvent } from '@/services/audit';
 import { prisma } from '@/lib/prisma';
 
 export async function DELETE(
@@ -8,13 +8,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const { id } = await params;
     const existing = await prisma.screenshotRecord.findFirst({
@@ -31,7 +26,7 @@ export async function DELETE(
     } catch {}
     metaObj.isDeleted = true;
     metaObj.deletedAt = new Date().toISOString();
-    metaObj.deletedBy = user.id;
+    metaObj.deletedBy = user.userId;
 
     await prisma.screenshotRecord.update({
       where: { id },
@@ -43,7 +38,7 @@ export async function DELETE(
     });
 
     await logAuditEvent({
-      userId: user.id,
+      userId: user.userId,
       action: 'SCREENSHOT_DELETED',
       targetEntity: 'ScreenshotRecord',
       targetId: id,

@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { buildClientHubEmailHtml, isEmailTypeEnabled } from "./notificationService";
 import { getSmtpSettings, createTransporter } from "./emailService";
 

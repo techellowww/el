@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { isInternalRequest } from "@/lib/auth/token";
-import { runClientHubBackgroundJobs } from "@/lib/server/backgroundJobs";
+import { runClientHubBackgroundJobs } from "@/services/backgroundJobs";
 import { finalizeStaleTimers, enforceGlobalOfficeCutoffs } from "@/services/timerEngine";
-import { processScheduledEmailDispatchForAllAccounts } from "@/lib/server/emailService";
+import { processScheduledEmailDispatchForAllAccounts } from "@/services/emailService";
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +15,8 @@ export const dynamic = "force-dynamic";
  */
 async function authorizeBackgroundTrigger(request: Request) {
   if (isInternalRequest(request)) return null;
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
   if (session.role !== "ADMIN") {
     return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
   }

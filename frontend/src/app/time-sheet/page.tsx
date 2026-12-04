@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { ManualTimeEntryForm } from "@/components/ManualTimeEntryForm";
+import { ManualTimeEntryForm } from "@/components/forms/ManualTimeEntryForm";
 import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours } from "@/lib/store";
 import { formatLocalDate, getInitials } from "@/lib/utils";
 import { cachedFetch } from "@/lib/apiCache";
+import { ProjectOptions, splitProjectChoice } from "@/components/forms/ProjectOptions";
 import {
   Clock,
   Play,
@@ -185,15 +186,7 @@ export default function TimeSheetPage() {
     // Screen sharing is requested by the timer store (share first, then the server START)
     if (!selectedProjectId) return;
 
-    let targetProjectId = selectedProjectId;
-    let finalDesc = timerDesc ? timerDesc.trim() : "";
-
-    if (selectedProjectId.includes("::")) {
-      const parts = selectedProjectId.split("::");
-      targetProjectId = parts[0];
-      const subName = parts[2] || parts[1];
-      finalDesc = finalDesc ? `[${subName}] ${finalDesc}` : `[${subName}]`;
-    }
+    const { projectId: targetProjectId, description: finalDesc } = splitProjectChoice(selectedProjectId, timerDesc);
 
     const ok = await startTimer(targetProjectId, finalDesc || undefined, isAfterHours);
     if (ok) {
@@ -404,29 +397,7 @@ export default function TimeSheetPage() {
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 className="w-full sm:w-auto px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary max-w-full sm:max-w-sm truncate"
               >
-                {projects.map((p) => {
-                  const hasSubs = Array.isArray(p.subProjects) && p.subProjects.length > 0;
-                  const clientLabel = p.client?.name ? ` · ${p.client.name}` : "";
-                  if (!hasSubs) {
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.name}{clientLabel}
-                      </option>
-                    );
-                  }
-                  return (
-                    <optgroup key={p.id} label={`${p.name}${clientLabel}`}>
-                      <option value={p.id}>
-                        {p.name} (General / Main)
-                      </option>
-                      {p.subProjects.map((sub: any) => (
-                        <option key={sub.id} value={`${p.id}::${sub.id}::${sub.name}`}>
-                          ↳ {sub.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
+                <ProjectOptions projects={projects} />
               </select>
 
               <input
@@ -467,7 +438,7 @@ export default function TimeSheetPage() {
       <ManualTimeEntryForm projects={projects} onSaved={fetchTimeData} />
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 sm:p-5 rounded-card bg-white border border-border shadow-xs hover:border-slate-300 transition">
           <div className="flex items-center justify-between gap-3">
             <span className="helper-text font-medium text-text-secondary uppercase tracking-wider text-xs">
@@ -746,7 +717,7 @@ export default function TimeSheetPage() {
         ) : (
           <div className="bg-white border border-border rounded-card overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full min-w-[720px] text-left">
                 <thead>
                   <tr className="border-b border-border bg-slate-50 text-text-secondary table-header-text uppercase font-semibold text-xs">
                     {isAdmin && <th className="py-3 px-4">Team Member</th>}

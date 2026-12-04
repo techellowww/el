@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { generateSignedProposalPdf } from "@/services/proposalPdf";
 
 // GET /api/proposals/:id/pdf -> signed proposal PDF (with audit page) for staff of the same account
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSessionUser(request);
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
   // Proposals are Admin only (Section 3: Employees have no proposals)
   if (session.role !== "ADMIN") return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { id } = await params;

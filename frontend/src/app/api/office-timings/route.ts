@@ -1,18 +1,16 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth/session';
-import { logAuditEvent } from '@/lib/server/audit';
+import { requireSession } from "@/lib/api";
+import { logAuditEvent } from '@/services/audit';
 import { findAccountSetting, upsertAccountSetting } from '@/services/accountSettings';
-import { invalidateOfficeScheduleCache } from '@/lib/server/timerEngine';
+import { invalidateOfficeScheduleCache } from '@/services/timerEngine';
 
 export const dynamic = "force-dynamic";
 
 // Office Timings Route - auto-cutoff supported
 export async function GET(request?: Request) {
   try {
-    const session = await getSessionUser(request);
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const session = await requireSession(request);
+    if (session instanceof NextResponse) return session;
     // Each account has its own office schedule
     const schedule = await findAccountSetting('schedule', session.accountId);
     return NextResponse.json({ schedule });
@@ -24,10 +22,8 @@ export async function GET(request?: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getSessionUser(request);
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const session = await requireSession(request);
+    if (session instanceof NextResponse) return session;
     if (session.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }

@@ -287,7 +287,7 @@ export default function EmployeesPage() {
       )}
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-card bg-white border border-border p-3.5 sm:p-5 shadow-sm space-y-1">
           <span className="helper-text text-text-secondary font-medium">Total Team Members</span>
           <div className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
@@ -550,7 +550,7 @@ export default function EmployeesPage() {
       {/* Add / Edit Employee Modal */}
       {showModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !submitting) handleCloseModal();
           }}
@@ -591,7 +591,7 @@ export default function EmployeesPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Sarah Jenkins"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -620,7 +620,7 @@ export default function EmployeesPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -631,7 +631,7 @@ export default function EmployeesPage() {
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as "ADMIN" | "EMPLOYEE")}
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 >
                   <option value="EMPLOYEE">Staff Employee — Access limited to assigned client portfolio</option>
                   <option value="ADMIN">Agency Admin — Full executive access across all modules</option>
@@ -681,7 +681,7 @@ export default function EmployeesPage() {
                 <button
                   type="button"
                   onClick={handleCloseModal}
-                  className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                  className="btn-ghost btn-text"
                 >
                   Cancel
                 </button>
@@ -701,7 +701,7 @@ export default function EmployeesPage() {
       {/* Delete Confirmation Modal */}
       {empToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !deleting) setEmpToDelete(null);
           }}
@@ -723,7 +723,7 @@ export default function EmployeesPage() {
                 type="button"
                 disabled={deleting}
                 onClick={() => setEmpToDelete(null)}
-                className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                className="btn-ghost btn-text"
               >
                 Cancel
               </button>

@@ -17,7 +17,7 @@ import {
   Loader2,
   Activity,
 } from 'lucide-react';
-import { TimePicker12h, format24hTo12h } from '@/components/TimePicker12h';
+import { TimePicker12h, format24hTo12h } from '@/components/ui/TimePicker12h';
 
 interface DaySchedule {
   start: string;

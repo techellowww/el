@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/access";
+import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { createDraftProposal, generateAiProposalDraft, deleteProposals } from "@/lib/server/proposalService";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/lib/server/apiServerCache";
+import { createDraftProposal, generateAiProposalDraft, deleteProposals } from "@/services/proposalService";
+import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
 
 export function invalidateProposalsCache(accountId: string) {
   invalidateServerCache(`proposals:${accountId}`);
@@ -11,16 +10,8 @@ export function invalidateProposalsCache(accountId: string) {
 
 // GET /api/proposals (Admin only)
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { searchParams } = new URL(request.url);
   const clientId = searchParams.get("clientId");
@@ -60,16 +51,8 @@ export async function GET(request: Request) {
 
 // POST /api/proposals (Admin only)
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json();
@@ -124,25 +107,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ proposal });
   } catch (err: any) {
     console.error("Create proposal error:", err);
+    const notFound = /^(Client|Project) not found/.test(err?.message || "");
     return NextResponse.json(
       { error: err.message || "Failed to create proposal" },
-      { status: 400 }
+      { status: notFound ? 404 : 400 }
     );
   }
 }
 
 // DELETE /api/proposals (Admin only - bulk delete)
 export async function DELETE(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json();

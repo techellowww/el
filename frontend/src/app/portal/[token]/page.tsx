@@ -15,6 +15,7 @@ import {
   Paperclip,
 } from "lucide-react";
 import { getStageBadge } from "@/lib/utils";
+import { CHAT_ATTACHMENT_MAX_BYTES, readFileAsDataUrl } from "@/lib/chatLimits";
 
 export default function ClientPortalPage({
   params,
@@ -87,13 +88,8 @@ export default function ClientPortalPage({
       let attachmentUrl: string | undefined;
       let attachmentName: string | undefined;
       if (chatFile) {
-        if (chatFile.size > 10 * 1024 * 1024) throw new Error("File attachment exceeds 10 MB limit.");
-        attachmentUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = () => reject(new Error("Could not read the file"));
-          reader.readAsDataURL(chatFile);
-        });
+        if (chatFile.size > CHAT_ATTACHMENT_MAX_BYTES) throw new Error("File attachment exceeds 10 MB limit.");
+        attachmentUrl = await readFileAsDataUrl(chatFile);
         attachmentName = chatFile.name;
       }
       const res = await fetch(`/api/portal/${token}/chat`, {
@@ -523,7 +519,7 @@ export default function ClientPortalPage({
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0] || null;
-                  if (file && file.size > 10 * 1024 * 1024) {
+                  if (file && file.size > CHAT_ATTACHMENT_MAX_BYTES) {
                     setChatError("File attachment exceeds 10 MB limit.");
                     e.target.value = "";
                     return;

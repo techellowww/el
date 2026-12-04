@@ -50,48 +50,6 @@ export async function getSubProjectsByProject(projectId: string): Promise<SubPro
 }
 
 /**
- * Retrieves sub-projects for multiple projects in a single batch query.
- */
-export async function getSubProjectsForProjects(
-  projectIds: string[]
-): Promise<Record<string, SubProject[]>> {
-  if (!projectIds || projectIds.length === 0) return {};
-
-  const result: Record<string, SubProject[]> = {};
-  for (const pid of projectIds) {
-    result[pid] = [];
-  }
-
-  try {
-    const subProjects = await prisma.subProject.findMany({
-      where: { projectId: { in: projectIds } },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    for (const sp of subProjects) {
-      if (result[sp.projectId]) {
-        result[sp.projectId].push({
-          id: sp.id,
-          projectId: sp.projectId,
-          accountId: sp.accountId,
-          name: sp.name,
-          description: sp.description,
-          stage: sp.stage,
-          budgetHours: sp.budgetHours !== null ? Number(sp.budgetHours) : null,
-          createdAt: sp.createdAt instanceof Date ? sp.createdAt.toISOString() : String(sp.createdAt),
-          updatedAt: sp.updatedAt instanceof Date ? sp.updatedAt.toISOString() : String(sp.updatedAt),
-        });
-      }
-    }
-
-    return result;
-  } catch (err: any) {
-    console.error('[SubProjectService] Error batch fetching subprojects:', err?.message);
-    return result;
-  }
-}
-
-/**
  * Creates a new sub-project within a project.
  */
 export async function createSubProject(data: {

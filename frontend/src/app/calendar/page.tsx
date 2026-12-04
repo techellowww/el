@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { EditEventModal } from "@/components/EditEventModal";
+import { EditEventModal } from "@/components/forms/EditEventModal";
 import { useAuthStore } from "@/lib/store";
-import { TimePicker12h } from "@/components/TimePicker12h";
+import { TimePicker12h } from "@/components/ui/TimePicker12h";
 import { cachedFetch, invalidateApiCache } from "@/lib/apiCache";
 import {
   Calendar as CalendarIcon,
@@ -25,6 +25,7 @@ export default function CalendarPage() {
   const isAdmin = user?.role === "ADMIN";
 
   const [events, setEvents] = useState<any[]>([]);
+  const [showPast, setShowPast] = useState(false);
   const [editingEvent, setEditingEvent] = useState<any | null>(null);
   const [clients, setClients] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
@@ -271,6 +272,15 @@ export default function CalendarPage() {
     }
   };
 
+  // An event is upcoming until it ends. Upcoming: soonest first. Past: most recent first.
+  const nowMs = Date.now();
+  const upcomingEvents = events
+    .filter((e) => new Date(e.endTime).getTime() >= nowMs)
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  const pastEvents = events
+    .filter((e) => new Date(e.endTime).getTime() < nowMs)
+    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {editingEvent && (
@@ -318,17 +328,34 @@ export default function CalendarPage() {
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
           <p className="text-sm text-text-secondary mt-2">Loading calendar events...</p>
         </div>
-      ) : events.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-card border border-border text-text-secondary">
-          <CalendarIcon className="w-10 h-10 mx-auto text-slate-400 mb-2" />
-          <p className="text-base font-semibold text-text-primary">No upcoming events</p>
-          <p className="text-xs text-text-secondary mt-1">Schedule a meeting or deadline to dispatch .ics calendar invites.</p>
-        </div>
       ) : (
         <div className="space-y-4">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">Upcoming Meetings & Deadlines</h2>
+          {/* Upcoming = not finished yet, soonest first. Past events are listed separately, most recent first. */}
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+              {showPast
+                ? `Past Meetings & Deadlines (${pastEvents.length})`
+                : `Upcoming Meetings & Deadlines (${upcomingEvents.length})`}
+            </h2>
+            {(pastEvents.length > 0 || showPast) && (
+              <button
+                type="button"
+                onClick={() => setShowPast((v) => !v)}
+                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+              >
+                {showPast ? `Show upcoming (${upcomingEvents.length})` : `Show past (${pastEvents.length})`}
+              </button>
+            )}
+          </div>
+          {(showPast ? pastEvents : upcomingEvents).length === 0 && (
+            <div className="p-12 text-center bg-white rounded-card border border-border text-text-secondary">
+              <CalendarIcon className="w-10 h-10 mx-auto text-slate-400 mb-2" />
+              <p className="text-base font-semibold text-text-primary">{showPast ? "No past events" : "No upcoming events"}</p>
+              <p className="text-xs text-text-secondary mt-1">Schedule a meeting or deadline to dispatch .ics calendar invites.</p>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {events.map((event) => {
+            {(showPast ? pastEvents : upcomingEvents).map((event) => {
               const start = new Date(event.startTime);
               const end = new Date(event.endTime);
               const isPast = end < new Date();

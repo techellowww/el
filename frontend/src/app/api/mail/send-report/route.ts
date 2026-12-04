@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUser, requireAdmin } from '@/lib/server/auth';
-import { logAuditEvent } from '@/lib/server/audit';
-import { sendCustomDateRangeReportEmail } from '@/lib/server/emailService';
+import { requireSession } from "@/lib/api";
+import { logAuditEvent } from '@/services/audit';
+import { sendCustomDateRangeReportEmail } from '@/services/emailService';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthUser(req);
-    const authErr = requireAdmin(user);
-    if (authErr) return authErr;
+    const user = await requireSession(req, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const body = await req.json();
     const { startDate, endDate, recipients } = body;
@@ -17,7 +16,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await sendCustomDateRangeReportEmail({
-      accountId: user!.accountId,
+      accountId: user.accountId,
       startDate,
       endDate,
       recipients,
@@ -25,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     if (result.results && result.results.length > 0) {
       await logAuditEvent({
-        userId: user!.id,
+        userId: user.userId,
         action: 'MANUAL_REPORT_EMAILED',
         targetEntity: 'EmailDeliveryLog',
         targetId: `${startDate}_to_${endDate}`,

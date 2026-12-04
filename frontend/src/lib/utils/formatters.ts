@@ -39,21 +39,6 @@ export function formatSecondsToTimer(totalSeconds: number): string {
 }
 
 /**
- * Formats duration in seconds into human-readable compact text (e.g. "2h 15m", "45m", "30s").
- */
-export function formatDuration(totalSeconds: number): string {
-  const safeSec = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(safeSec / 3600);
-  const minutes = Math.floor((safeSec % 3600) / 60);
-  const seconds = safeSec % 60;
-
-  if (hours === 0 && minutes === 0) return `${seconds}s`;
-  if (hours === 0) return `${minutes}m`;
-  if (minutes === 0) return `${hours}h`;
-  return `${hours}h ${minutes}m`;
-}
-
-/**
  * Formats a Date object or ISO string into a local YYYY-MM-DD string for HTML date inputs.
  */
 export function formatLocalDate(date: Date | string): string {
@@ -63,30 +48,6 @@ export function formatLocalDate(date: Date | string): string {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-/**
- * Formats a date into a clean localized date string (e.g. "Nov 3, 2026").
- */
-export function formatDate(
-  date: Date | string,
-  options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }
-): string {
-  const d = typeof date === "string" ? new Date(date) : date;
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", options);
-}
-
-/**
- * Formats a time into a clean 12-hour format string (e.g. "10:30 AM").
- */
-export function formatTime(
-  date: Date | string,
-  options: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" }
-): string {
-  const d = typeof date === "string" ? new Date(date) : date;
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-US", options);
 }
 
 /**
@@ -100,14 +61,4 @@ export function getInitials(name?: string | null): string {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
   return clean.slice(0, 2).toUpperCase() || "U";
-}
-
-/**
- * Formats monetary amounts from integer cents into localized currency (e.g. 10000 -> "$100.00").
- */
-export function formatCurrency(amountInCents: number, currency: string = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(amountInCents / 100);
 }

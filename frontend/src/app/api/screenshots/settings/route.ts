@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
-import { logAuditEvent } from '@/lib/server/audit';
+import { requireSession } from "@/lib/api";
+import { logAuditEvent } from '@/services/audit';
 import { findAccountSetting, upsertAccountSetting } from '@/services/accountSettings';
 import {
-  DEFAULT_BACKUP_DRIVE_PATH,
   getDefaultBackupDrivePath,
   getAgencyName,
-} from '@/lib/server/screenshotBackupService';
+} from '@/services/screenshotBackupService';
 
 async function parseBackupNotice(rawNotice?: string | null, userId?: string) {
   const defaultNotice = 'Screenshots are periodically captured for activity verification during active project timers.';
@@ -41,17 +40,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request?: Request) {
   try {
-    const user = request ? await getAuthUser(request) : null;
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
     // Each account has its own screenshot settings
     const rawSettings = await findAccountSetting('screenshot', user.accountId);
 
-    const parsed = await parseBackupNotice(rawSettings?.consentNotice, user.id);
+    const parsed = await parseBackupNotice(rawSettings?.consentNotice, user.userId);
 
     const settings = {
       enabled: rawSettings?.enabled ?? false,
@@ -72,13 +66,8 @@ export async function GET(request?: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const body = await request.json().catch(() => ({}));
     const {
@@ -93,7 +82,7 @@ export async function PUT(request: Request) {
 
     const parsedInterval = Math.max(1, parseInt(intervalMinutes, 10) || 60);
     const parsedRetention = Math.max(1, parseInt(retentionDays, 10) || 30);
-    const agencyName = await getAgencyName(user.id);
+    const agencyName = await getAgencyName(user.userId);
     const defaultDrivePath = getDefaultBackupDrivePath(agencyName);
     const resolvedDrivePath = (backupDrivePath && typeof backupDrivePath === 'string' && backupDrivePath.trim() !== 'D:/el/backups/screenshots')
       ? backupDrivePath.trim()
@@ -114,7 +103,7 @@ export async function PUT(request: Request) {
     });
 
     await logAuditEvent({
-      userId: user.id,
+      userId: user.userId,
       action: 'SCREENSHOT_SETTINGS_UPDATED',
       targetEntity: 'ScreenshotSetting',
       targetId: updated.id,

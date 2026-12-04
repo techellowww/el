@@ -20,6 +20,7 @@ import {
   Loader2,
   MessageSquare,
 } from "lucide-react";
+import { GENERAL_TEAM_COMPANY } from "@/constants";
 
 export default function ClientsPage() {
   const { user } = useAuthStore();
@@ -251,7 +252,7 @@ export default function ClientsPage() {
   };
 
   const displayClients = clients.filter(
-    (c) => c.company !== "__INTERNAL_GENERAL_TEAM__"
+    (c) => c.company !== GENERAL_TEAM_COMPANY
   );
 
   return (
@@ -430,7 +431,7 @@ export default function ClientsPage() {
       {/* Create Client Modal */}
       {showCreateModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !submitting) handleCloseCreateModal();
           }}
@@ -506,7 +507,7 @@ export default function ClientsPage() {
             ) : (
               <form onSubmit={handleCreateClient} className="space-y-4">
                 {createError && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+                  <div className="alert-error helper-text">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{createError}</span>
                   </div>
@@ -522,7 +523,7 @@ export default function ClientsPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Rachel Adams"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
 
@@ -535,7 +536,7 @@ export default function ClientsPage() {
                     value={company}
                     onChange={(e) => setCompany(e.target.value)}
                     placeholder="e.g. Horizon Labs"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
 
@@ -550,7 +551,7 @@ export default function ClientsPage() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="rachel@horizon.com"
-                      className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="form-input body-text"
                     />
                   </div>
                   <div>
@@ -562,7 +563,7 @@ export default function ClientsPage() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+1-555-0199"
-                      className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="form-input body-text"
                     />
                   </div>
                 </div>
@@ -576,7 +577,7 @@ export default function ClientsPage() {
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Key requirements, retainer details, or contact preferences"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
 
@@ -589,7 +590,7 @@ export default function ClientsPage() {
                     value={chatLink}
                     onChange={(e) => setChatLink(e.target.value)}
                     placeholder="e.g. https://chat.clientdomain.com or Slack/Discord channel link"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
 
@@ -622,7 +623,7 @@ export default function ClientsPage() {
                   <button
                     type="button"
                     onClick={handleCloseCreateModal}
-                    className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                    className="btn-ghost btn-text"
                   >
                     Cancel
                   </button>
@@ -644,7 +645,7 @@ export default function ClientsPage() {
       {/* Edit Client Modal */}
       {editingClient && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !updating) handleCloseEditModal();
           }}
@@ -669,7 +670,7 @@ export default function ClientsPage() {
 
             <form onSubmit={handleUpdateClient} className="space-y-4">
               {updateError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+                <div className="alert-error helper-text">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{updateError}</span>
                 </div>
@@ -685,7 +686,7 @@ export default function ClientsPage() {
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder="e.g. Rachel Adams"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -698,7 +699,7 @@ export default function ClientsPage() {
                   value={editCompany}
                   onChange={(e) => setEditCompany(e.target.value)}
                   placeholder="e.g. Horizon Labs"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -713,7 +714,7 @@ export default function ClientsPage() {
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
                     placeholder="rachel@horizon.com"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
                 <div>
@@ -725,7 +726,7 @@ export default function ClientsPage() {
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
                     placeholder="+1-555-0199"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
               </div>
@@ -739,7 +740,7 @@ export default function ClientsPage() {
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
                   placeholder="Key requirements, retainer details, or contact preferences"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -752,7 +753,7 @@ export default function ClientsPage() {
                   value={editChatLink}
                   onChange={(e) => setEditChatLink(e.target.value)}
                   placeholder="e.g. https://chat.clientdomain.com or Slack/Discord channel link"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -801,7 +802,7 @@ export default function ClientsPage() {
                   <button
                     type="button"
                     onClick={handleCloseEditModal}
-                    className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                    className="btn-ghost btn-text"
                   >
                     Cancel
                   </button>
@@ -823,7 +824,7 @@ export default function ClientsPage() {
       {/* Delete Client Confirmation Modal */}
       {clientToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !deleting) setClientToDelete(null);
           }}
@@ -850,7 +851,7 @@ export default function ClientsPage() {
             </p>
 
             {deleteError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+              <div className="alert-error helper-text">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{deleteError}</span>
               </div>
@@ -861,7 +862,7 @@ export default function ClientsPage() {
                 type="button"
                 onClick={() => setClientToDelete(null)}
                 disabled={deleting}
-                className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                className="btn-ghost btn-text"
               >
                 Cancel
               </button>

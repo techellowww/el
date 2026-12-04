@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireClientAccess, requireAdmin, NotFoundError } from "@/lib/auth/access";
+import { errorResponse, requireSession } from "@/lib/api";
+import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/lib/server/apiServerCache";
+import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
 
 export function invalidateProjectsCache(accountId: string) {
   invalidateServerCache(`projects:${accountId}`);
@@ -10,10 +10,8 @@ export function invalidateProjectsCache(accountId: string) {
 
 // GET /api/projects
 export async function GET(request?: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const cacheKey = `projects:${session.accountId}:${session.role}:${session.role === "EMPLOYEE" ? session.userId : "all"}`;
   const cached = getServerCache<any>(cacheKey);
@@ -104,16 +102,8 @@ export async function GET(request?: Request) {
 
 // POST /api/projects (Admin only)
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json();
@@ -171,10 +161,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ project }, { status: 201 });
   } catch (error: any) {
-    if (error instanceof NotFoundError || error.statusCode === 404) {
-      return NextResponse.json({ error: "Client not found" }, { status: 404 });
-    }
-    console.error("Create project error:", error);
-    return NextResponse.json({ error: "Failed to create project" }, { status: 500 });
+    return errorResponse(error, { notFound: "Client not found", fallback: "Failed to create project", label: "Create project error" });
   }
 }

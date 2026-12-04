@@ -13,7 +13,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { ConfirmModal } from "@/components/MiniModal";
+import { ConfirmModal } from "@/components/ui/MiniModal";
 
 export default function SettingsPage() {
   const { user, setAgencyBranding } = useAuthStore();
@@ -425,7 +425,7 @@ export default function SettingsPage() {
           <p className="text-xs text-text-secondary">No audit logs recorded yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full min-w-[600px] text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-border text-slate-500 font-semibold">
                   <th className="py-2">Time</th>

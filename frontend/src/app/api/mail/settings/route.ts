@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUser, requireAdmin } from '@/lib/server/auth';
+import { requireSession } from "@/lib/api";
 import { findAccountSetting, upsertAccountSetting, maskEmailSetting } from '@/services/accountSettings';
 
 // GET /api/mail/settings — Fetch current email schedule settings
 export async function GET(req: NextRequest) {
   try {
-    const user = await getAuthUser(req);
-    const authErr = requireAdmin(user);
-    if (authErr) return authErr;
+    const user = await requireSession(req, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     // Settings belong to the admin's own account; the SMTP password is never sent back to the browser
-    const setting = maskEmailSetting(await findAccountSetting('email', user!.accountId));
+    const setting = maskEmailSetting(await findAccountSetting('email', user.accountId));
     return NextResponse.json({
       success: true,
       setting,
@@ -32,9 +31,8 @@ export async function GET(req: NextRequest) {
 // POST /api/mail/settings — Save/update email schedule settings
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthUser(req);
-    const authErr = requireAdmin(user);
-    if (authErr) return authErr;
+    const user = await requireSession(req, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const body = await req.json();
     const {
@@ -58,9 +56,9 @@ export async function POST(req: NextRequest) {
       smtpFrom,
     } = body;
 
-    const existing = await findAccountSetting('email', user!.accountId);
+    const existing = await findAccountSetting('email', user.accountId);
     const saved = existing
-      ? await upsertAccountSetting('email', user!.accountId, {
+      ? await upsertAccountSetting('email', user.accountId, {
         ...(enabled !== undefined && { enabled }),
         ...(scheduleType !== undefined && { scheduleType }),
         ...(scheduleTime !== undefined && {
@@ -90,7 +88,7 @@ export async function POST(req: NextRequest) {
           lastSentKey: null,
         })
         })
-      : await upsertAccountSetting('email', user!.accountId, {
+      : await upsertAccountSetting('email', user.accountId, {
         
         enabled: enabled ?? true,
         scheduleType: scheduleType || 'DAILY',

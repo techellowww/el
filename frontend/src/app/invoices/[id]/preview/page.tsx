@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { InvoiceDocument } from "@/components/InvoiceDocument";
+import { InvoiceDocument } from "@/components/documents/InvoiceDocument";
 
 export const dynamic = "force-dynamic";
 

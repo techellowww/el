@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/access";
+import { requireSession } from "@/lib/api";
+import { invalidateSessionCache } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { computeActiveSeconds } from "@/services/timerEngine";
@@ -11,16 +11,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
   const targetUser = await prisma.user.findFirst({
@@ -33,6 +25,29 @@ export async function PATCH(
 
   const body = await request.json();
   const { name, role, isActive, password, assignedClientIds } = body;
+
+  if (role !== undefined && role !== "ADMIN" && role !== "EMPLOYEE") {
+    return NextResponse.json({ error: "Role must be ADMIN or EMPLOYEE" }, { status: 400 });
+  }
+  // The account must always keep at least one active Admin: refuse demoting or deactivating the last one
+  const losesAdmin =
+    targetUser.role === "ADMIN" &&
+    targetUser.isActive &&
+    ((role !== undefined && role !== "ADMIN") || isActive === false);
+  if (losesAdmin) {
+    const otherActiveAdmins = await prisma.user.count({
+      where: { accountId: session.accountId, role: "ADMIN", isActive: true, id: { not: id } },
+    });
+    if (otherActiveAdmins === 0) {
+      return NextResponse.json(
+        { error: "This is the only active Admin. Make another person Admin first." },
+        { status: 409 }
+      );
+    }
+  }
+  if (id === session.userId && isActive === false) {
+    return NextResponse.json({ error: "You cannot deactivate your own account." }, { status: 409 });
+  }
 
   let passwordHash: string | undefined = undefined;
   if (password && typeof password === "string" && password.trim().length > 0) {
@@ -78,6 +93,9 @@ export async function PATCH(
       updatedAt: true,
     },
   });
+
+  // Role or active-status changes apply on the next request, not after the session cache expires
+  invalidateSessionCache(id);
 
   // If assignedClientIds is provided, sync client assignments
   if (Array.isArray(assignedClientIds)) {
@@ -145,16 +163,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 

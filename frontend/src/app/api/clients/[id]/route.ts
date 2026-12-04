@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { requireClientAccess, requireAdmin, NotFoundError } from "@/lib/auth/access";
+import { errorResponse, requireSession } from "@/lib/api";
+import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import { invalidateClientsCache } from "@/app/api/clients/route";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
+import { GENERAL_TEAM_COMPANY } from "@/constants";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 
@@ -51,10 +50,7 @@ export async function GET(
       },
     });
   } catch (error: any) {
-    if (error instanceof NotFoundError || error.statusCode === 404) {
-      return NextResponse.json({ error: "Client not found" }, { status: 404 });
-    }
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    return errorResponse(error, { notFound: "Client not found" });
   }
 }
 
@@ -62,16 +58,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 
@@ -200,11 +188,7 @@ export async function PATCH(
       },
     });
   } catch (error: any) {
-    if (error instanceof NotFoundError || error.statusCode === 404) {
-      return NextResponse.json({ error: "Client not found" }, { status: 404 });
-    }
-    console.error("Update client error:", error);
-    return NextResponse.json({ error: "Failed to update client" }, { status: 500 });
+    return errorResponse(error, { notFound: "Client not found", fallback: "Failed to update client", label: "Update client error" });
   }
 }
 
@@ -212,16 +196,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id } = await params;
 
@@ -231,7 +207,7 @@ export async function DELETE(
       select: { id: true, name: true, email: true, company: true },
     });
 
-    if (!existingClient || existingClient.company === "__INTERNAL_GENERAL_TEAM__") {
+    if (!existingClient || existingClient.company === GENERAL_TEAM_COMPANY) {
       return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
 

@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUser, requireAdmin } from '@/lib/server/auth';
-import { testSmtpConnection } from '@/lib/server/emailService';
+import { requireSession } from "@/lib/api";
+import { testSmtpConnection } from '@/services/emailService';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthUser(req);
-    const authErr = requireAdmin(user);
-    if (authErr) return authErr;
+    const user = await requireSession(req, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const body = await req.json().catch(() => ({}));
     const { host, port, user: smtpUser, pass } = body || {};
 
-    const result = await testSmtpConnection({ host, port, user: smtpUser, pass }, user!.accountId);
+    const result = await testSmtpConnection({ host, port, user: smtpUser, pass }, user.accountId);
     if (result.success) {
       return NextResponse.json({ success: true, message: result.message });
     } else {

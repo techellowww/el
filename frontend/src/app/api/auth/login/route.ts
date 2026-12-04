@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verifyPassword, generateToken, setAuthCookie } from '@/lib/server/auth';
-import { logAuditEvent } from '@/lib/server/audit';
+import { verifyPassword, generateToken, setAuthCookie } from '@/lib/auth/requestAuth';
+import { logAuditEvent } from '@/services/audit';
 
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;

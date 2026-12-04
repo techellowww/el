@@ -1,24 +1,23 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
+import { requireSession } from "@/lib/api";
 import { prisma } from '@/lib/prisma';
-import { getChannelStats, getOrCreateGeneralClient } from '@/lib/server/chatStats';
+import { getChannelStats, getOrCreateGeneralClient } from '@/services/chatStats';
+import { EXCLUDE_GENERAL_TEAM } from "@/constants";
 
 // GET /api/chat/unread -> Returns real-time unread counts per channel and total for authenticated user
 export async function GET(request: Request) {
-  const user = await getAuthUser(request);
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const user = await requireSession(request);
+  if (user instanceof NextResponse) return user;
 
   try {
     // Query accessible clients and projects for this user
     const clientWhere: any = {
       accountId: user.accountId,
-      OR: [{ company: null }, { company: { not: '__INTERNAL_GENERAL_TEAM__' } }],
+      ...EXCLUDE_GENERAL_TEAM,
     };
     if (user.role === 'EMPLOYEE') {
       clientWhere.assignments = {
-        some: { userId: user.id },
+        some: { userId: user.userId },
       };
     }
 
@@ -34,7 +33,7 @@ export async function GET(request: Request) {
     const projectIds = accessibleClients.flatMap((c: any) => c.projects.map((p: any) => p.id));
     const stats = await getChannelStats({
       accountId: user.accountId,
-      userId: user.id,
+      userId: user.userId,
       generalClientId: generalClient.id,
       clientIds: accessibleClients.map((c: any) => c.id),
       projectIds,
@@ -61,10 +60,8 @@ export async function GET(request: Request) {
 
 // POST /api/chat/unread -> Marks a conversation as read in DB
 export async function POST(request: Request) {
-  const user = await getAuthUser(request);
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const user = await requireSession(request);
+  if (user instanceof NextResponse) return user;
 
   try {
     const body = await request.json();
@@ -101,7 +98,7 @@ export async function POST(request: Request) {
           where: {
             clientId_userId: {
               clientId: targetClientId,
-              userId: user.id,
+              userId: user.userId,
             },
           },
         });
@@ -114,13 +111,13 @@ export async function POST(request: Request) {
         where: {
           clientId_userId: {
             clientId: targetClientId,
-            userId: user.id,
+            userId: user.userId,
           },
         },
         create: {
           accountId: user.accountId,
           clientId: targetClientId,
-          userId: user.id,
+          userId: user.userId,
           isClient: false,
           lastReadAt: new Date(),
         },

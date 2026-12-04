@@ -1,6 +1,7 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { generateSecureToken, hashToken } from "@/lib/auth";
 import { queueNotification } from "./notificationService";
+import { assertOwnedRecords } from "./ownership";
 
 export interface InvoiceItemInput {
   description: string;
@@ -26,6 +27,12 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
   if (!params.items || params.items.length === 0) {
     throw new Error("An invoice must contain at least one line item.");
   }
+  await assertOwnedRecords({
+    accountId: params.accountId,
+    clientId: params.clientId,
+    projectId: params.projectId,
+    timeEntryIds: params.items.map((i) => i.timeEntryId).filter(Boolean) as string[],
+  });
 
   // Calculate totals in integer cents
   let subtotalCents = 0;
@@ -460,6 +467,11 @@ export async function deleteInvoice(
     if (!invoice) {
       throw new Error("Invoice not found");
     }
+    // Sent, paid and void invoices are financial records with a number the client already has;
+    // deleting one would leave a gap or let the next invoice reuse its number. Void it instead.
+    if (invoice.status !== "DRAFT") {
+      throw new Error("Only draft invoices can be deleted. Void a sent invoice instead, so invoice numbers stay in order.");
+    }
 
     // Unlock associated time entries so billable hours return to unbilled state
     const linkedTimeEntryIds = invoice.items
@@ -533,13 +545,16 @@ export async function deleteInvoices(
   userId?: string
 ) {
   return prisma.$transaction(async (tx: any) => {
-    const invoices = await tx.invoice.findMany({
+    const matched = await tx.invoice.findMany({
       where: { id: { in: invoiceIds }, accountId },
       include: { items: true, client: true },
     });
+    // Only drafts are deleted; sent, paid and void invoices are kept (see deleteInvoice)
+    const invoices = matched.filter((inv: any) => inv.status === "DRAFT");
+    const skipped = matched.length - invoices.length;
 
     if (invoices.length === 0) {
-      return { success: true, count: 0 };
+      return { success: true, count: 0, skipped };
     }
 
     const foundIds = invoices.map((inv: any) => inv.id);
@@ -603,7 +618,7 @@ export async function deleteInvoices(
       where: { id: { in: foundIds } },
     });
 
-    return { success: true, count: foundIds.length };
+    return { success: true, count: foundIds.length, skipped };
   });
 }
 

@@ -1,15 +1,12 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { getInternalApiSecret } from "@/lib/auth/token";
+import { CHAT_ATTACHMENT_MAX_BYTES, MESSAGE_EDIT_WINDOW_MS } from "@/lib/chatLimits";
 
-/** Maximum chat attachment size (Section 9: files up to 10 MB). */
-export const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export { CHAT_ATTACHMENT_MAX_BYTES, MESSAGE_EDIT_WINDOW_MS };
 
 /** Messages per minute per sender (Section 9). */
 export const CLIENT_MESSAGES_PER_MINUTE = 20;
 export const STAFF_MESSAGES_PER_MINUTE = 30;
-
-/** Staff may edit their own message for 5 minutes after sending (Section 9). */
-export const MESSAGE_EDIT_WINDOW_MS = 5 * 60 * 1000;
 
 const ALLOWED_ATTACHMENT_TYPES = new Set([
   "image/png",

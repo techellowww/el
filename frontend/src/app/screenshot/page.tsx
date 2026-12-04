@@ -1229,7 +1229,7 @@ export default function ScreenshotModulePage() {
           <table
             id="screenshot-history-table"
             data-testid="screenshot-history-table"
-            className="w-full text-left border-collapse"
+            className="w-full min-w-[720px] text-left border-collapse"
           >
             <thead>
               <tr className="bg-slate-50 border-b border-border table-header-text uppercase font-semibold text-text-secondary">
@@ -1381,7 +1381,7 @@ export default function ScreenshotModulePage() {
       {/* Backup to Drive Modal */}
       {backupModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isBackingUp) setBackupModalOpen(false);
           }}
@@ -1516,7 +1516,7 @@ export default function ScreenshotModulePage() {
       {/* 5.3 Screenshot High-Resolution Viewer Modal */}
       {previewScreenshot && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPreviewScreenshot(null);
           }}

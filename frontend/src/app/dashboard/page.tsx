@@ -6,6 +6,7 @@ import { useAuthStore, useTimerStore, useChatStore, formatSecondsToTimer, checkI
 import { getStageBadge } from "@/lib/utils";
 import { invoiceDueInfo } from "@/lib/invoiceDue";
 import { cachedFetch, getCachedData } from "@/lib/apiCache";
+import { ProjectOptions, splitProjectChoice } from "@/components/forms/ProjectOptions";
 import {
   FolderKanban,
   Users,
@@ -151,15 +152,7 @@ export default function DashboardPage() {
     setIsStartingTimer(true);
     setTimerActionError(null);
     try {
-      let targetProjectId = quickProjectId;
-      let finalDesc = quickTaskDesc.trim();
-
-      if (quickProjectId.includes("::")) {
-        const parts = quickProjectId.split("::");
-        targetProjectId = parts[0];
-        const subName = parts[2] || parts[1];
-        finalDesc = finalDesc ? `[${subName}] ${finalDesc}` : `[${subName}]`;
-      }
+      const { projectId: targetProjectId, description: finalDesc } = splitProjectChoice(quickProjectId, quickTaskDesc);
 
       const overtime = forceOvertime !== undefined ? forceOvertime : isAfterHours;
       const ok = await startTimer(targetProjectId, finalDesc || undefined, overtime);
@@ -354,29 +347,7 @@ export default function DashboardPage() {
                   className="w-full text-xs px-3 py-2 bg-white border border-border rounded-lg text-text-primary focus:outline-none focus:border-primary truncate"
                 >
                   <option value="">Select project to track time...</option>
-                  {projects.map((p) => {
-                    const hasSubs = Array.isArray(p.subProjects) && p.subProjects.length > 0;
-                    const clientLabel = p.client?.name ? ` · ${p.client.name}` : "";
-                    if (!hasSubs) {
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.name}{clientLabel}
-                        </option>
-                      );
-                    }
-                    return (
-                      <optgroup key={p.id} label={`${p.name}${clientLabel}`}>
-                        <option value={p.id}>
-                          {p.name} (General / Main)
-                        </option>
-                        {p.subProjects.map((sub: any) => (
-                          <option key={sub.id} value={`${p.id}::${sub.id}::${sub.name}`}>
-                            ↳ {sub.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    );
-                  })}
+                  <ProjectOptions projects={projects} />
                 </select>
 
                 {/* After Hours Overtime Indicator */}
@@ -487,7 +458,7 @@ export default function DashboardPage() {
       )}
 
       {/* KPI Cards Grid */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 ${isAdmin ? "xl:grid-cols-6" : "xl:grid-cols-4"} gap-4`}>
+      <div className={`grid grid-cols-2 ${isAdmin ? "lg:grid-cols-3 xl:grid-cols-6" : "xl:grid-cols-4"} gap-3 sm:gap-4`}>
         {/* Clients Metric */}
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs space-y-2">
           <div className="flex items-center justify-between text-text-secondary">
@@ -499,7 +470,7 @@ export default function DashboardPage() {
           <div className="text-2xl font-bold text-text-primary">
             {loading ? "…" : clients.length}
           </div>
-          <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+          <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>{isAdmin ? "Agency roster" : "Assigned"}</span>
             <Link href="/clients" className="text-primary hover:underline font-semibold">
               View &rarr;
@@ -518,7 +489,7 @@ export default function DashboardPage() {
           <div className="text-2xl font-bold text-text-primary">
             {loading ? "…" : projects.length}
           </div>
-          <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+          <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>Pipelines</span>
             <Link href="/projects" className="text-primary hover:underline font-semibold">
               View &rarr;
@@ -537,7 +508,7 @@ export default function DashboardPage() {
           <div className="text-2xl font-bold text-text-primary font-mono">
             <DashboardTodayLoggedTime baseEntriesSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} />
           </div>
-          <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+          <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>Max 24h/day</span>
             <Link href="/time-sheet" className="text-primary hover:underline font-semibold">
               Time Sheet &rarr;
@@ -557,7 +528,7 @@ export default function DashboardPage() {
             <div className="text-2xl font-bold text-amber-600">
               {unpaidInvoices.length}
             </div>
-            <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+            <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
               {(() => {
                 const overdueCount = unpaidInvoices.filter((inv) => invoiceDueInfo(inv).overdue).length;
                 return overdueCount > 0 ? (
@@ -585,7 +556,7 @@ export default function DashboardPage() {
             <div className="text-2xl font-bold text-blue-600">
               {pendingProposals.length}
             </div>
-            <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+            <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
               <span>Proposals sent</span>
               <Link href="/proposals" className="text-primary hover:underline font-semibold">
                 Proposals &rarr;
@@ -605,7 +576,7 @@ export default function DashboardPage() {
           <div className={`text-2xl font-bold ${unreadChatCount > 0 ? "text-rose-600" : "text-text-primary"}`}>
             {unreadChatCount}
           </div>
-          <p className="text-[11px] text-text-secondary flex items-center justify-between pt-1.5 border-t border-border">
+          <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>Messages waiting</span>
             <button
               type="button"

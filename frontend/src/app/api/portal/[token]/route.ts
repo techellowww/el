@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getClientByPortalToken, NotFoundError } from "@/lib/auth/access";
+import { errorResponse } from "@/lib/api";
+import { getClientByPortalToken } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(
@@ -79,12 +80,6 @@ export async function GET(
       },
     });
   } catch (error: any) {
-    if (error instanceof NotFoundError || error.statusCode === 404) {
-      return NextResponse.json(
-        { error: "Invalid, expired, or non-existent portal link" },
-        { status: 404 }
-      );
-    }
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    return errorResponse(error, { notFound: "Invalid, expired, or non-existent portal link" });
   }
 }

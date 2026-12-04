@@ -1,18 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
-import { logAuditEvent } from '@/lib/server/audit';
+import { requireSession } from "@/lib/api";
+import { logAuditEvent } from '@/services/audit';
 import { prisma } from '@/lib/prisma';
 import { findAccountSetting } from '@/services/accountSettings';
 
 export async function GET(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const { searchParams } = new URL(request.url);
     const targetUserId = searchParams.get('userId');
@@ -107,7 +102,7 @@ export async function GET(request: Request) {
       },
       data: {
         viewedAt: new Date(),
-        viewedById: user.id,
+        viewedById: user.userId,
       },
     });
 
@@ -120,10 +115,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const user = await requireSession(request);
+    if (user instanceof NextResponse) return user;
 
     const settings = await findAccountSetting('screenshot', user.accountId);
 
@@ -146,7 +139,7 @@ export async function POST(request: Request) {
       where: { id: timeEntryId, accountId: user.accountId },
     });
 
-    const isOwner = runningEntry && runningEntry.userId === user.id;
+    const isOwner = runningEntry && runningEntry.userId === user.userId;
     const isAdmin = user.role === 'ADMIN';
 
     if (!runningEntry || (!isOwner && !isAdmin) || (!runningEntry.isRunning && (runningEntry as any).status !== 'RUNNING') || (runningEntry as any).pausedAt) {
@@ -206,13 +199,8 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const { searchParams } = new URL(request.url);
     const body = await request.json().catch(() => ({}));
@@ -242,7 +230,7 @@ export async function DELETE(request: Request) {
         } catch {}
         metaObj.isDeleted = true;
         metaObj.deletedAt = new Date().toISOString();
-        metaObj.deletedBy = user.id;
+        metaObj.deletedBy = user.userId;
 
         await prisma.screenshotRecord.update({
           where: { id: rec.id },
@@ -255,7 +243,7 @@ export async function DELETE(request: Request) {
       }
 
       await logAuditEvent({
-        userId: user.id,
+        userId: user.userId,
         action: 'SCREENSHOTS_SELECTED_DELETED',
         targetEntity: 'ScreenshotRecord',
         targetId: 'SELECTED_BATCH',
@@ -283,7 +271,7 @@ export async function DELETE(request: Request) {
         } catch {}
         metaObj.isDeleted = true;
         metaObj.deletedAt = new Date().toISOString();
-        metaObj.deletedBy = user.id;
+        metaObj.deletedBy = user.userId;
 
         await prisma.screenshotRecord.update({
           where: { id: rec.id },
@@ -296,7 +284,7 @@ export async function DELETE(request: Request) {
       }
 
       await logAuditEvent({
-        userId: user.id,
+        userId: user.userId,
         action: 'SCREENSHOTS_DELETE_ALL',
         targetEntity: 'ScreenshotRecord',
         targetId: 'ALL',
@@ -354,7 +342,7 @@ export async function DELETE(request: Request) {
         } catch {}
         metaObj.isDeleted = true;
         metaObj.deletedAt = new Date().toISOString();
-        metaObj.deletedBy = user.id;
+        metaObj.deletedBy = user.userId;
 
         await prisma.screenshotRecord.update({
           where: { id: rec.id },
@@ -367,7 +355,7 @@ export async function DELETE(request: Request) {
       }
 
       await logAuditEvent({
-        userId: user.id,
+        userId: user.userId,
         action: 'SCREENSHOTS_DELETE_RANGE',
         targetEntity: 'ScreenshotRecord',
         targetId: `${startDate}_to_${endDate}`,

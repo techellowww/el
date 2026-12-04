@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { getClientByPortalToken } from "@/lib/auth";
 import {
   CLIENT_MESSAGES_PER_MINUTE,
@@ -9,6 +9,7 @@ import {
   portalAttachmentPath,
   validateAttachment,
 } from "@/services/chatShared";
+import { GENERAL_TEAM_COMPANY } from "@/constants";
 
 /**
  * Client-facing chat access via portal token:
@@ -219,7 +220,7 @@ export async function deleteMessage(messageId: string, accountId: string, userId
 export async function conversationIdForMessage(m: { clientId: string; projectId: string | null; accountId: string }) {
   if (m.projectId) return m.projectId;
   const general = await prisma.client.findFirst({
-    where: { id: m.clientId, accountId: m.accountId, company: "__INTERNAL_GENERAL_TEAM__" },
+    where: { id: m.clientId, accountId: m.accountId, company: GENERAL_TEAM_COMPANY },
     select: { id: true },
   });
   return general ? "general" : m.clientId;

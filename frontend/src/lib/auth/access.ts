@@ -1,5 +1,6 @@
 import { prisma } from "../prisma";
 import { hashToken, SessionPayload } from "./token";
+import { EXCLUDE_GENERAL_TEAM, GENERAL_TEAM_COMPANY } from "@/constants";
 
 export class NotFoundError extends Error {
   statusCode: number = 404;
@@ -37,7 +38,7 @@ export async function requireClientAccess(user: SessionPayload, clientId: string
     },
   });
 
-  if (!client || client.company === "__INTERNAL_GENERAL_TEAM__") {
+  if (!client || client.company === GENERAL_TEAM_COMPANY) {
     throw new NotFoundError("Client not found");
   }
 
@@ -126,7 +127,8 @@ export async function getAccessibleClients(user: SessionPayload) {
     return prisma.client.findMany({
       where: {
         accountId: user.accountId,
-        NOT: { company: "__INTERNAL_GENERAL_TEAM__" },
+        // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
+        ...EXCLUDE_GENERAL_TEAM,
       },
       orderBy: { name: "asc" },
       include: {
@@ -146,7 +148,8 @@ export async function getAccessibleClients(user: SessionPayload) {
   return prisma.client.findMany({
     where: {
       accountId: user.accountId,
-      NOT: { company: "__INTERNAL_GENERAL_TEAM__" },
+      // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
+        ...EXCLUDE_GENERAL_TEAM,
       assignments: {
         some: {
           userId: user.userId,

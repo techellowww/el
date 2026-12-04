@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth/session';
-import { enforceGlobalOfficeCutoffs } from '@/lib/server/timerEngine';
+import { requireSession } from "@/lib/api";
+import { enforceGlobalOfficeCutoffs } from '@/services/timerEngine';
 
 export async function POST(request: Request) {
   try {
-    const session = await getSessionUser(request);
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const session = await requireSession(request);
+    if (session instanceof NextResponse) return session;
     if (session.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }

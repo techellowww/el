@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUser, requireAdmin } from '@/lib/server/auth';
-import { getCustomReport, formatDurationHours } from '@/lib/server/reportEngine';
+import { requireSession } from "@/lib/api";
+import { getCustomReport, formatDurationHours } from '@/services/reportEngine';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getAuthUser(req);
-    const authErr = requireAdmin(user);
-    if (authErr) return authErr;
+    const user = await requireSession(req, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const body = await req.json();
     const { startDate, endDate } = body;

@@ -1,21 +1,20 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getAuthUser, generateToken, setAuthCookie, verifyPassword, hashPassword } from '@/lib/server/auth';
-import { logAuditEvent } from '@/lib/server/audit';
+import { requireSession } from "@/lib/api";
+import { generateToken, setAuthCookie, verifyPassword, hashPassword } from '@/lib/auth/requestAuth';
+import { logAuditEvent } from '@/services/audit';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await getAuthUser(request);
-    if (!auth) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireSession(request);
+    if (auth instanceof NextResponse) return auth;
 
     let user: any = null;
     try {
       user = await prisma.user.findUnique({
-        where: { id: auth.id },
+        where: { id: auth.userId },
         select: {
           id: true,
           accountId: true,
@@ -46,7 +45,7 @@ export async function GET(request: Request) {
     } catch (err: any) {
       if (err?.message?.includes('displayName') || err?.message?.includes('Unknown field') || err?.code === 'P2009') {
         user = await prisma.user.findUnique({
-          where: { id: auth.id },
+          where: { id: auth.userId },
           select: {
             id: true,
             accountId: true,
@@ -70,7 +69,7 @@ export async function GET(request: Request) {
           try {
             const rows: any = await prisma.$queryRawUnsafe(
               `SELECT "displayName", "title", "phone", "avatarUrl", "timezone", "bio", "department", "employeeId" FROM clienthub.ch_users WHERE id = $1`,
-              auth.id
+              auth.userId
             );
             if (rows && rows[0]) {
               Object.assign(user, rows[0]);
@@ -98,10 +97,8 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = await getAuthUser(request);
-    if (!auth) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireSession(request);
+    if (auth instanceof NextResponse) return auth;
 
     const body = await request.json();
     const {
@@ -124,7 +121,7 @@ export async function PATCH(request: Request) {
 
     // Verify current user from database
     const currentUser = await prisma.user.findUnique({
-      where: { id: auth.id },
+      where: { id: auth.userId },
     });
 
     if (!currentUser) {
@@ -171,7 +168,7 @@ export async function PATCH(request: Request) {
     let updatedUser: any = null;
     try {
       updatedUser = await prisma.user.update({
-        where: { id: auth.id },
+        where: { id: auth.userId },
         data: updateData,
         select: {
           id: true,
@@ -208,7 +205,7 @@ export async function PATCH(request: Request) {
         if (updateData.passwordHash) baseUpdate.passwordHash = updateData.passwordHash;
 
         updatedUser = await prisma.user.update({
-          where: { id: auth.id },
+          where: { id: auth.userId },
           data: baseUpdate,
           select: {
             id: true,
@@ -248,13 +245,13 @@ export async function PATCH(request: Request) {
           timezone !== undefined ? (timezone?.trim() || 'Asia/Kolkata') : null,
           bio !== undefined ? (bio?.trim() || null) : null,
           department !== undefined ? (department?.trim() || null) : null,
-          auth.id
+          auth.userId
         );
 
         // Fetch the fresh values
         const rows: any = await prisma.$queryRawUnsafe(
           `SELECT "displayName", "title", "phone", "avatarUrl", "timezone", "bio", "department", "employeeId" FROM clienthub.ch_users WHERE id = $1`,
-          auth.id
+          auth.userId
         );
         if (rows && rows[0]) {
           Object.assign(updatedUser, rows[0]);
@@ -291,10 +288,10 @@ export async function PATCH(request: Request) {
 
     try {
       await logAuditEvent({
-        userId: auth.id,
+        userId: auth.userId,
         action: 'USER_PROFILE_UPDATED',
         targetEntity: 'User',
-        targetId: auth.id,
+        targetId: auth.userId,
         mandatoryReason: 'User updated their personal profile details',
         details: {
           updatedFields: Object.keys(updateData).filter((k) => k !== 'passwordHash'),

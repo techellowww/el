@@ -1,26 +1,17 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth/session';
-import { requireAdmin } from '@/lib/auth/access';
+import { requireSession } from "@/lib/api";
 import { prisma } from '@/lib/prisma';
 import {
   updateSubProject,
   deleteSubProject,
-} from '@/lib/server/subProjectService';
+} from '@/services/subProjectService';
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string; subId: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id: projectId, subId } = await params;
 
@@ -80,16 +71,8 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string; subId: string }> }
 ) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   const { id: projectId, subId } = await params;
 

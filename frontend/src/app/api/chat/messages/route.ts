@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { editMessage, deleteMessage, conversationIdForMessage } from "@/lib/server/chatService";
+import { requireSession } from "@/lib/api";
+import { editMessage, deleteMessage, conversationIdForMessage } from "@/services/chatService";
 import { prisma } from "@/lib/prisma";
+import { getOrCreateGeneralClient } from "@/services/chatStats";
 import {
   STAFF_MESSAGES_PER_MINUTE,
   assertChatRateLimit,
@@ -9,25 +10,9 @@ import {
   notifyChatServer,
   validateAttachment,
 } from "@/services/chatShared";
+import { EXCLUDE_GENERAL_TEAM } from "@/constants";
 
 const HISTORY_LIMIT = 100;
-
-async function getOrCreateGeneralClient(accountId: string, email?: string) {
-  let genClient = await prisma.client.findFirst({
-    where: { accountId, company: '__INTERNAL_GENERAL_TEAM__' },
-  });
-  if (!genClient) {
-    genClient = await prisma.client.create({
-      data: {
-        accountId,
-        name: 'General Agency Team',
-        email: email || 'general-team@agency.local',
-        company: '__INTERNAL_GENERAL_TEAM__',
-      },
-    });
-  }
-  return genClient;
-}
 
 type ResolvedChannel =
   | { ok: true; clientId: string; projectId: string | null; isGeneral: boolean }
@@ -50,7 +35,7 @@ async function resolveChannel(session: { accountId: string; userId: string; role
     projectId = proj.id;
   } else {
     const client = await prisma.client.findFirst({
-      where: { id: conversationId, accountId: session.accountId, OR: [{ company: null }, { company: { not: '__INTERNAL_GENERAL_TEAM__' } }] },
+      where: { id: conversationId, accountId: session.accountId, ...EXCLUDE_GENERAL_TEAM },
       select: { id: true },
     });
     if (!client) return { ok: false, status: 404, error: "Channel not found" };
@@ -77,10 +62,8 @@ async function markRead(accountId: string, clientId: string, userId: string) {
 
 // GET /api/chat/messages?conversationId=... -> Fetch the most recent messages for a conversation
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   try {
     const { searchParams } = new URL(request.url);
@@ -126,10 +109,8 @@ export async function GET(request: Request) {
 
 // POST /api/chat/messages -> Send message (optionally with a file attachment, or as an internal note)
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json().catch(() => ({}));
@@ -197,10 +178,8 @@ export async function POST(request: Request) {
 
 // PATCH /api/chat/messages -> Edit own message (within 5 minutes)
 export async function PATCH(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json();
@@ -231,10 +210,8 @@ export async function PATCH(request: Request) {
 
 // DELETE /api/chat/messages -> Soft delete message
 export async function DELETE(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   try {
     const { searchParams } = new URL(request.url);

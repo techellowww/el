@@ -1,24 +1,23 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
+import { requireSession } from "@/lib/api";
 import { prisma } from '@/lib/prisma';
-import { getChannelStats, getOrCreateGeneralClient } from '@/lib/server/chatStats';
+import { getChannelStats, getOrCreateGeneralClient } from '@/services/chatStats';
+import { EXCLUDE_GENERAL_TEAM } from "@/constants";
 
 // GET /api/chat/conversations -> Returns list of conversations accessible to the user with unread counts & last messages
 export async function GET(request: Request) {
-  const user = await getAuthUser(request);
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const user = await requireSession(request);
+  if (user instanceof NextResponse) return user;
 
   try {
     // Query accessible clients and projects for this tenant account
     const clientWhere: any = {
       accountId: user.accountId,
-      OR: [{ company: null }, { company: { not: '__INTERNAL_GENERAL_TEAM__' } }],
+      ...EXCLUDE_GENERAL_TEAM,
     };
     if (user.role === 'EMPLOYEE') {
       clientWhere.assignments = {
-        some: { userId: user.id },
+        some: { userId: user.userId },
       };
     }
 
@@ -38,7 +37,7 @@ export async function GET(request: Request) {
     // Totals, unread counts and newest message for every channel in one query, then the newest messages in one more
     const stats = await getChannelStats({
       accountId: user.accountId,
-      userId: user.id,
+      userId: user.userId,
       generalClientId: generalClient.id,
       clientIds: accessibleClients.map((c: any) => c.id),
       projectIds: accessibleClients.flatMap((c: any) => c.projects.map((p: any) => p.id)),

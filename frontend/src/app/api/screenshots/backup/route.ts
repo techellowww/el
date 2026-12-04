@@ -1,26 +1,20 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/server/auth';
+import { requireSession } from "@/lib/api";
 import {
   backupScreenshotsToDrive,
   getScreenshotBackupConfig,
   getDefaultBackupDrivePath,
   getAgencyName,
-  DEFAULT_BACKUP_DRIVE_PATH,
-} from '@/lib/server/screenshotBackupService';
+} from '@/services/screenshotBackupService';
 
 export async function GET(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
-    const agencyName = await getAgencyName(user.id);
+    const agencyName = await getAgencyName(user.userId);
     const defaultDrivePath = getDefaultBackupDrivePath(agencyName);
-    const config = await getScreenshotBackupConfig(user.id);
+    const config = await getScreenshotBackupConfig(user.userId);
     return NextResponse.json({
       config: {
         autoBackupEnabled: config.autoBackupEnabled,
@@ -36,13 +30,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await getAuthUser(request);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (user.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
+    const user = await requireSession(request, { admin: true });
+    if (user instanceof NextResponse) return user;
 
     const body = await request.json().catch(() => ({}));
     const { ids, projectId, startDate, endDate, destinationPath } = body;
@@ -53,7 +42,7 @@ export async function POST(request: Request) {
       startDate: startDate || undefined,
       endDate: endDate || undefined,
       destinationPath: destinationPath || undefined,
-      userId: user.id,
+      userId: user.userId,
     });
 
     return NextResponse.json({

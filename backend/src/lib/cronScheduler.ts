@@ -1,6 +1,5 @@
 import cron from 'node-cron';
 import crypto from 'crypto';
-import { cleanupOldScreenshots } from './screenshotGenerator';
 import { resolveJwtSecret } from './jwtSecret';
 
 let isSchedulerInitialized = false;
@@ -57,27 +56,12 @@ export function initBackgroundScheduler() {
 
   console.log('⏰ Initializing EL App background worker & scheduler...');
 
-  // 1. Timers (stale heartbeat + office cutoff), report emails and ClientHub jobs: every minute
+  // Timers (stale heartbeat + office cutoff), report emails, reminders, screenshot retention and the email queue: every minute
   cron.schedule('* * * * *', () => {
     runAppBackgroundJobs();
   });
 
-  // 2. Screenshot retention cleanup every hour.
-  // (Screenshots are only ever captured from the employee's real shared screen in the browser;
-  //  the server no longer generates placeholder images.)
-  cron.schedule('0 * * * *', async () => {
-    try {
-      const res = await cleanupOldScreenshots();
-      if (res.deletedCount > 0) {
-        console.log(`🧹 [Scheduler] Retention cleanup deleted ${res.deletedCount} old screenshots.`);
-      }
-    } catch (err) {
-      console.error('[Scheduler] Screenshot retention cleanup failed:', err);
-    }
-  });
-
-  // Run cleanup once on startup as well
-  cleanupOldScreenshots().catch((err) => console.error('[Startup] Cleanup error:', err));
+  // Screenshot retention cleanup runs inside /api/background/run (per account, hourly, with backup first).
 
   console.log('✅ Background scheduler registered.');
 }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { getInvoiceByToken } from "@/lib/server/invoiceService";
-import { InvoiceDocument } from "@/components/InvoiceDocument";
+import { getInvoiceByToken } from "@/services/invoiceService";
+import { InvoiceDocument } from "@/components/documents/InvoiceDocument";
 
 export default async function PublicInvoicePage({
   params,

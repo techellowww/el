@@ -89,14 +89,3 @@ export async function getSessionUser(request?: Request): Promise<SessionPayload 
     return null;
   }
 }
-
-/**
- * Server-side helper to require an authenticated session or throw / return null
- */
-export async function requireAuth(): Promise<SessionPayload> {
-  const user = await getSessionUser();
-  if (!user) {
-    throw new Error("Unauthorized");
-  }
-  return user;
-}

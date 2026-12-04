@@ -20,10 +20,6 @@ export function getCachedData<T = any>(url: string, ttlMs: number = 60000): T | 
   return cached.data;
 }
 
-export function setCachedData<T = any>(url: string, data: T): void {
-  cacheStore.set(url, { data, timestamp: Date.now() });
-}
-
 export function prefetchApi(url: string, ttlMs?: number): void {
   cachedFetch(url, { ttlMs }).catch(() => {});
 }

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireSession } from "@/lib/api";
 import {
   processScheduledEmailDispatch,
   processScheduledEmailDispatchForAllAccounts,
-} from '@/lib/server/emailService';
-import { getSessionUser } from '@/lib/auth/session';
+} from '@/services/emailService';
 import { isInternalRequest } from '@/lib/auth/token';
 
 /**
@@ -16,10 +16,8 @@ async function handle(req: NextRequest, forceRequested: boolean) {
     const results = await processScheduledEmailDispatchForAllAccounts();
     return NextResponse.json({ success: true, results });
   }
-  const session = await getSessionUser(req);
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const session = await requireSession(req);
+  if (session instanceof NextResponse) return session;
   const force = forceRequested && session.role === 'ADMIN';
   const result = await processScheduledEmailDispatch({ accountId: session.accountId, force });
   return NextResponse.json({ success: true, ...result });

@@ -788,7 +788,7 @@ export default function ProjectsPage() {
       {/* New Project Modal */}
       {showCreateModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !creating) handleCloseCreateModal();
           }}
@@ -813,7 +813,7 @@ export default function ProjectsPage() {
 
             <form onSubmit={handleCreateProject} className="space-y-4">
               {createError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+                <div className="alert-error helper-text">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{createError}</span>
                 </div>
@@ -827,7 +827,7 @@ export default function ProjectsPage() {
                   required
                   value={newClientId}
                   onChange={(e) => setNewClientId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 >
                   <option value="" disabled>Select Client Portfolio</option>
                   {clients.map((c) => (
@@ -848,7 +848,7 @@ export default function ProjectsPage() {
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Next.js E-Commerce Redesign"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -861,7 +861,7 @@ export default function ProjectsPage() {
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="Scope of work, key deliverables, and target launch window"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -872,7 +872,7 @@ export default function ProjectsPage() {
                 <select
                   value={newStage}
                   onChange={(e) => setNewStage(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 >
                   <option value="DISCOVERY">Discovery — Initial Scoping & Architecture</option>
                   <option value="IN_PROGRESS">In Progress — Active Sprint & Development</option>
@@ -891,7 +891,7 @@ export default function ProjectsPage() {
                     value={newStagingUrl}
                     onChange={(e) => setNewStagingUrl(e.target.value)}
                     placeholder="https://staging.client.dev"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
                 <div>
@@ -903,7 +903,7 @@ export default function ProjectsPage() {
                     value={newLiveUrl}
                     onChange={(e) => setNewLiveUrl(e.target.value)}
                     placeholder="https://client.com"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
               </div>
@@ -912,7 +912,7 @@ export default function ProjectsPage() {
                 <button
                   type="button"
                   onClick={handleCloseCreateModal}
-                  className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                  className="btn-ghost btn-text"
                 >
                   Cancel
                 </button>
@@ -933,7 +933,7 @@ export default function ProjectsPage() {
       {/* Edit Project Modal */}
       {projectToEdit && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !updatingProject) handleCloseEditModal();
           }}
@@ -958,7 +958,7 @@ export default function ProjectsPage() {
 
             <form onSubmit={handleUpdateProject} className="space-y-4">
               {editError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+                <div className="alert-error helper-text">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{editError}</span>
                 </div>
@@ -972,7 +972,7 @@ export default function ProjectsPage() {
                   required
                   value={editClientId}
                   onChange={(e) => setEditClientId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 >
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -992,7 +992,7 @@ export default function ProjectsPage() {
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder="e.g. Next.js E-Commerce Redesign"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -1005,7 +1005,7 @@ export default function ProjectsPage() {
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   placeholder="Scope of work, key deliverables, and target launch window"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -1016,7 +1016,7 @@ export default function ProjectsPage() {
                 <select
                   value={editStage}
                   onChange={(e) => setEditStage(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 >
                   <option value="DISCOVERY">Discovery — Initial Scoping & Architecture</option>
                   <option value="IN_PROGRESS">In Progress — Active Sprint & Development</option>
@@ -1035,7 +1035,7 @@ export default function ProjectsPage() {
                     value={editStagingUrl}
                     onChange={(e) => setEditStagingUrl(e.target.value)}
                     placeholder="https://staging.client.dev"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
                 <div>
@@ -1047,7 +1047,7 @@ export default function ProjectsPage() {
                     value={editLiveUrl}
                     onChange={(e) => setEditLiveUrl(e.target.value)}
                     placeholder="https://client.com"
-                    className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="form-input body-text"
                   />
                 </div>
               </div>
@@ -1056,7 +1056,7 @@ export default function ProjectsPage() {
                 <button
                   type="button"
                   onClick={handleCloseEditModal}
-                  className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                  className="btn-ghost btn-text"
                 >
                   Cancel
                 </button>
@@ -1077,7 +1077,7 @@ export default function ProjectsPage() {
       {/* Delete Project Confirmation Modal */}
       {projectToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !deletingProject) setProjectToDelete(null);
           }}
@@ -1103,7 +1103,7 @@ export default function ProjectsPage() {
             </p>
 
             {deleteError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+              <div className="alert-error helper-text">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{deleteError}</span>
               </div>
@@ -1114,7 +1114,7 @@ export default function ProjectsPage() {
                 type="button"
                 onClick={() => setProjectToDelete(null)}
                 disabled={deletingProject}
-                className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                className="btn-ghost btn-text"
               >
                 Cancel
               </button>
@@ -1135,7 +1135,7 @@ export default function ProjectsPage() {
       {/* Post Status Update Modal */}
       {selectedProjectForUpdate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !postingUpdate) handleClosePostUpdateModal();
           }}
@@ -1165,7 +1165,7 @@ export default function ProjectsPage() {
 
             <form onSubmit={handlePostUpdate} className="space-y-4">
               {postError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+                <div className="alert-error helper-text">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{postError}</span>
                 </div>
@@ -1181,7 +1181,7 @@ export default function ProjectsPage() {
                   value={updateTitle}
                   onChange={(e) => setUpdateTitle(e.target.value)}
                   placeholder="e.g. Completed Checkout & Payment Integration"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -1195,7 +1195,7 @@ export default function ProjectsPage() {
                   value={updateBody}
                   onChange={(e) => setUpdateBody(e.target.value)}
                   placeholder="Describe progress made, next steps, or items needing client review"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -1219,7 +1219,7 @@ export default function ProjectsPage() {
                 <button
                   type="button"
                   onClick={handleClosePostUpdateModal}
-                  className="px-4 py-2 rounded-xl btn-text text-text-secondary hover:text-text-primary transition"
+                  className="btn-ghost btn-text"
                 >
                   Cancel
                 </button>
@@ -1240,7 +1240,7 @@ export default function ProjectsPage() {
       {/* Create / Edit Sub-Project Modal */}
       {subProjectModalOpen && targetParentProject && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSavingSubProject) handleCloseSubProjectModal();
           }}
@@ -1275,7 +1275,7 @@ export default function ProjectsPage() {
 
             <form onSubmit={handleSaveSubProject} className="space-y-4">
               {subProjectError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-error helper-text flex items-center gap-2">
+                <div className="alert-error helper-text">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{subProjectError}</span>
                 </div>
@@ -1293,7 +1293,7 @@ export default function ProjectsPage() {
                   value={subName}
                   onChange={(e) => setSubName(e.target.value)}
                   placeholder="e.g. Frontend UI Redesign, Checkout API, Mobile QA"
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -1326,7 +1326,7 @@ export default function ProjectsPage() {
                   value={subDesc}
                   onChange={(e) => setSubDesc(e.target.value)}
                   placeholder="Module objectives, deliverables, or technical notes..."
-                  className="w-full px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="form-input body-text"
                 />
               </div>
 
@@ -1358,7 +1358,7 @@ export default function ProjectsPage() {
       {/* Delete Sub-Project Confirmation Modal */}
       {subProjectToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isDeletingSubProject) setSubProjectToDelete(null);
           }}

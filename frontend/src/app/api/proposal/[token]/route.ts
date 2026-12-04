@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProposalByToken, signProposal, declineProposal } from "@/lib/server/proposalService";
+import { getProposalByToken, signProposal, declineProposal } from "@/services/proposalService";
 
 export async function GET(
   request: Request,

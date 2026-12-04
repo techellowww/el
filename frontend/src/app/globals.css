@@ -371,28 +371,23 @@ nextjs-portal,
   pointer-events: none !important;
 }
 
-@layer utilities {
-  .card-surface {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+/* Shared building blocks for repeated markup (utilities added in className still override these). */
+@layer components {
+  /* Text inputs, selects and textareas in forms and modals */
+  .form-input {
+    @apply w-full px-3.5 py-2.5 bg-white border border-border rounded-xl text-text-primary placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary;
   }
-
-  .glass-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+  /* Dimmed full-screen layer behind a modal dialog */
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm;
   }
-
-  .glass-card-hover {
-    transition: all 0.15s ease-in-out;
+  /* Secondary "Cancel" style button */
+  .btn-ghost {
+    @apply px-4 py-2 rounded-xl text-text-secondary hover:text-text-primary transition;
   }
-  .glass-card-hover:hover {
-    border-color: #CBD5E1;
-    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.06), 0 2px 6px -1px rgba(0, 0, 0, 0.03);
-    transform: translateY(-1px);
+  /* Red inline error message */
+  .alert-error {
+    @apply p-3 rounded-xl bg-red-50 border border-red-200 text-error flex items-center gap-2;
   }
 }
 

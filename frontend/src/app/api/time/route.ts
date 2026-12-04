@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireSession } from "@/lib/api";
 import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import {
@@ -12,7 +12,7 @@ import {
   startOfDayInTimeZone,
   TIMER_STALE_AFTER_MS,
   TIMER_HEARTBEAT_INTERVAL_MS,
-} from "@/lib/server/timerEngine";
+} from "@/services/timerEngine";
 import { findAccountSetting } from "@/services/accountSettings";
 
 const MAX_TRACKED_SECONDS_PER_DAY = 86400;
@@ -81,10 +81,8 @@ async function loadUserState(session: { userId: string; accountId: string }) {
 
 // GET /api/time
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const { searchParams } = new URL(request.url);
   const requestedUserId = searchParams.get("userId");
@@ -154,10 +152,8 @@ export async function GET(request: Request) {
 
 // POST /api/time
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   let body: any = {};
   try {

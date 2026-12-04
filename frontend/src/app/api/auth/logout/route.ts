@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { clearAuthCookie } from '@/lib/server/auth';
+import { clearAuthCookie } from '@/lib/auth/requestAuth';
 
 export async function POST() {
   const response = NextResponse.json({

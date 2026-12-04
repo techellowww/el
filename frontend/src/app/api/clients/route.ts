@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
-import { getAccessibleClients, requireAdmin } from "@/lib/auth/access";
+import { requireSession } from "@/lib/api";
+import { getAccessibleClients } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import { generateSecureToken, hashToken } from "@/lib/auth/token";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/lib/server/apiServerCache";
+import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
+import { GENERAL_TEAM_COMPANY } from "@/constants";
 
 export function invalidateClientsCache(accountId: string) {
   invalidateServerCache(`clients:${accountId}`);
@@ -19,10 +20,8 @@ export function extractClientChatLink(c: any): string | null {
 // GET /api/clients
 // Admin sees all clients in account, Employee sees only assigned clients
 export async function GET(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession(request);
+  if (session instanceof NextResponse) return session;
 
   const cacheKey = `clients:${session.accountId}:${session.role}:${session.role === "EMPLOYEE" ? session.userId : "all"}`;
   const cached = getServerCache<any>(cacheKey);
@@ -42,22 +41,14 @@ export async function GET(request: Request) {
 
 // POST /api/clients (Admin only)
 export async function POST(request: Request) {
-  const session = await getSessionUser(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    requireAdmin(session);
-  } catch {
-    return NextResponse.json({ error: "Forbidden: Admin only" }, { status: 403 });
-  }
+  const session = await requireSession(request, { admin: true });
+  if (session instanceof NextResponse) return session;
 
   try {
     const body = await request.json();
     const { name, company, email, phone, notes, chatLink, assignedUserIds } = body;
 
-    if (company === "__INTERNAL_GENERAL_TEAM__") {
+    if (company === GENERAL_TEAM_COMPANY) {
       return NextResponse.json(
         { error: "Reserved company name cannot be used" },
         { status: 400 }
