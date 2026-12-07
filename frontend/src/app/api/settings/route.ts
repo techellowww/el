@@ -46,7 +46,7 @@ export async function GET(request?: Request) {
     prisma.auditLog.findMany({
       where: { accountId: session.accountId },
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: 200,
       include: {
         user: { select: { id: true, name: true, email: true } },
       },

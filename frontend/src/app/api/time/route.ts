@@ -131,7 +131,7 @@ export async function GET(request: Request) {
   const entries = await prisma.timeEntry.findMany({
     where: whereClause,
     orderBy: { startedAt: "desc" },
-    take: 200,
+    take: 2000, // the Time Sheet pages through these and totals them
     include: {
       ...TIMER_INCLUDE,
       user: { select: { id: true, name: true, email: true, role: true } },

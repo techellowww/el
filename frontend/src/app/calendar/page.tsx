@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { ListFilters } from "@/components/ui/ListFilters";
+import { matchesSearch } from "@/lib/utils";
 import { EditEventModal } from "@/components/forms/EditEventModal";
 import { useAuthStore } from "@/lib/store";
 import { TimePicker12h } from "@/components/ui/TimePicker12h";
@@ -281,6 +285,16 @@ export default function CalendarPage() {
     .filter((e) => new Date(e.endTime).getTime() < nowMs)
     .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [clientFilter, setClientFilter] = useState("ALL");
+  const listedEvents = showPast ? pastEvents : upcomingEvents;
+  const filteredEvents = listedEvents.filter(
+    (e) =>
+      (clientFilter === "ALL" || e.clientId === clientFilter) &&
+      matchesSearch(searchQuery, e.title, e.description, e.client?.name, e.project?.name)
+  );
+  const pager = usePagination(filteredEvents, 10, `${showPast}|${searchQuery}|${clientFilter}`);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {editingEvent && (
@@ -322,6 +336,21 @@ export default function CalendarPage() {
         </div>
       )}
 
+      <ListFilters
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        placeholder="Search by title, client or project..."
+        selects={[
+          {
+            label: "Filter by client",
+            value: clientFilter,
+            onChange: setClientFilter,
+            allLabel: "All clients",
+            options: clients.map((c) => ({ value: c.id, label: c.name })),
+          },
+        ]}
+      />
+
       {/* Events Agenda & Schedule List */}
       {loading ? (
         <div className="p-12 text-center bg-white rounded-card border border-border">
@@ -347,15 +376,21 @@ export default function CalendarPage() {
               </button>
             )}
           </div>
-          {(showPast ? pastEvents : upcomingEvents).length === 0 && (
+          {listedEvents.length > 0 && filteredEvents.length === 0 && (
+            <div className="p-12 text-center bg-white rounded-card border border-border body-text text-text-secondary">
+              No events match your search or filter.
+            </div>
+          )}
+          {listedEvents.length === 0 && (
             <div className="p-12 text-center bg-white rounded-card border border-border text-text-secondary">
               <CalendarIcon className="w-10 h-10 mx-auto text-slate-400 mb-2" />
               <p className="text-base font-semibold text-text-primary">{showPast ? "No past events" : "No upcoming events"}</p>
               <p className="text-xs text-text-secondary mt-1">Schedule a meeting or deadline to dispatch .ics calendar invites.</p>
             </div>
           )}
+          <ListScroll pager={pager} className="-mx-1 p-1">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(showPast ? pastEvents : upcomingEvents).map((event) => {
+            {pager.pageItems.map((event) => {
               const start = new Date(event.startTime);
               const end = new Date(event.endTime);
               const isPast = end < new Date();
@@ -454,6 +489,8 @@ export default function CalendarPage() {
               );
             })}
           </div>
+          </ListScroll>
+          <Pagination pager={pager} label="events" />
         </div>
       )}
 
@@ -461,9 +498,7 @@ export default function CalendarPage() {
       {showModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) handleCloseModal();
-          }}
+          {...closeOnBackdropClick(() => handleCloseModal())}
         >
           <div
             className="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-xl space-y-4 my-auto max-h-[92vh] flex flex-col"

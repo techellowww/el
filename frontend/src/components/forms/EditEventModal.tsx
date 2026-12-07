@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { closeOnBackdropClick } from '@/lib/modalBackdrop';
 import { X, Loader2 } from 'lucide-react';
 
 function toLocalDate(d: Date) {
@@ -82,7 +83,9 @@ export function EditEventModal({
     'w-full px-3 py-2 bg-white border border-border rounded-xl text-sm text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" {...closeOnBackdropClick(() => {
+      if (!saving) onClose();
+    })}>
       <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-2xl border border-border w-full max-w-lg p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-text-primary">Edit meeting</h3>

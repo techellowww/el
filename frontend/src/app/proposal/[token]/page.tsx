@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, use } from "react";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -397,12 +398,12 @@ export default function ClientProposalPage({
       {showDeclineModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isDeclining) {
+          {...closeOnBackdropClick(() => {
+            if (!isDeclining) {
               setShowDeclineModal(false);
               setDeclineReason("");
             }
-          }}
+          })}
         >
           <div
             className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4"

@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { useAuthStore, useChatStore } from "@/lib/store";
-import { getStageBadge } from "@/lib/utils";
+import { getStageBadge, matchesSearch } from "@/lib/utils";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { ListFilters } from "@/components/ui/ListFilters";
 import {
   FolderKanban,
   Plus,
@@ -452,6 +455,22 @@ export default function ProjectsPage() {
   };
 
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [stageFilter, setStageFilter] = useState("ALL");
+  const [clientFilter, setClientFilter] = useState("ALL");
+  const filteredProjects = projects.filter(
+    (p) =>
+      (stageFilter === "ALL" || p.stage === stageFilter) &&
+      (clientFilter === "ALL" || p.clientId === clientFilter) &&
+      matchesSearch(searchQuery, p.name, p.client?.name, p.client?.company, ...(p.subProjects || []).map((s: any) => s.name))
+  );
+  // A newly created record is first in the list, so its id also sends the pager back to page 1
+  const pager = usePagination(
+    filteredProjects,
+    10,
+    `${searchQuery}|${stageFilter}|${clientFilter}|${filteredProjects[0]?.id}`
+  );
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header */}
@@ -489,6 +508,33 @@ export default function ProjectsPage() {
         </div>
       )}
 
+      <ListFilters
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        placeholder="Search by project, sub-project or client..."
+        selects={[
+          {
+            label: "Filter by stage",
+            value: stageFilter,
+            onChange: setStageFilter,
+            allLabel: "All stages",
+            options: [
+              { value: "DISCOVERY", label: "Discovery" },
+              { value: "IN_PROGRESS", label: "In Progress" },
+              { value: "AWAITING_REVIEW", label: "Awaiting Review" },
+              { value: "LIVE", label: "Live Site" },
+            ],
+          },
+          {
+            label: "Filter by client",
+            value: clientFilter,
+            onChange: setClientFilter,
+            allLabel: "All clients",
+            options: clients.map((c) => ({ value: c.id, label: c.name })),
+          },
+        ]}
+      />
+
       {/* Projects Grid */}
       {loading ? (
         <div className="p-12 text-center helper-text text-text-secondary">Loading projects...</div>
@@ -496,9 +542,15 @@ export default function ProjectsPage() {
         <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm">
           No projects found. {isAdmin ? "Click 'New Project' above to create one." : ""}
         </div>
+      ) : filteredProjects.length === 0 ? (
+        <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm">
+          No projects match your search or filters.
+        </div>
       ) : (
+        <>
+        <ListScroll pager={pager} className="-mx-1 p-1">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-          {projects.map((proj) => {
+          {pager.pageItems.map((proj) => {
             const stageBadge = getStageBadge(proj.stage);
 
             return (
@@ -508,9 +560,9 @@ export default function ProjectsPage() {
               >
                 <div className="space-y-4">
                   {/* Top Bar: Name, Client, Stage, and Admin Actions */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-start md:flex-col md:items-stretch 2xl:flex-row 2xl:items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
-                      <h3 className="card-title text-text-primary leading-snug truncate">
+                      <h3 className="card-title text-text-primary leading-snug break-words">
                         {proj.name}
                       </h3>
                       {proj.client && (
@@ -783,15 +835,18 @@ export default function ProjectsPage() {
             );
           })}
         </div>
+        </ListScroll>
+        <Pagination pager={pager} label="projects" />
+        </>
       )}
 
       {/* New Project Modal */}
       {showCreateModal && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !creating) handleCloseCreateModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!creating) handleCloseCreateModal();
+          })}
         >
           <div
             className="w-full max-w-lg bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto"
@@ -934,9 +989,9 @@ export default function ProjectsPage() {
       {projectToEdit && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !updatingProject) handleCloseEditModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!updatingProject) handleCloseEditModal();
+          })}
         >
           <div
             className="w-full max-w-lg bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto"
@@ -1078,9 +1133,9 @@ export default function ProjectsPage() {
       {projectToDelete && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deletingProject) setProjectToDelete(null);
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!deletingProject) setProjectToDelete(null);
+          })}
         >
           <div
             className="w-full max-w-md bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-5"
@@ -1136,9 +1191,9 @@ export default function ProjectsPage() {
       {selectedProjectForUpdate && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !postingUpdate) handleClosePostUpdateModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!postingUpdate) handleClosePostUpdateModal();
+          })}
         >
           <div
             className="w-full max-w-md bg-white border border-border rounded-card p-4 sm:p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto"
@@ -1241,9 +1296,9 @@ export default function ProjectsPage() {
       {subProjectModalOpen && targetParentProject && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSavingSubProject) handleCloseSubProjectModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!isSavingSubProject) handleCloseSubProjectModal();
+          })}
         >
           <div
             className="w-full max-w-md bg-white border border-border rounded-card p-4 sm:p-6 shadow-xl space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto"
@@ -1359,9 +1414,9 @@ export default function ProjectsPage() {
       {subProjectToDelete && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isDeletingSubProject) setSubProjectToDelete(null);
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!isDeletingSubProject) setSubProjectToDelete(null);
+          })}
         >
           <div
             className="w-full max-w-sm bg-white border border-border rounded-card p-6 shadow-xl space-y-4"

@@ -1,6 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { ListFilters } from "@/components/ui/ListFilters";
+import { matchesSearch } from "@/lib/utils";
 import { useAuthStore } from '@/lib/store';
 import { cachedFetch, invalidateApiCache } from '@/lib/apiCache';
 import {
@@ -100,6 +104,14 @@ export default function MailModulePage() {
 
   // 2. Mail Audit List
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditStatus, setAuditStatus] = useState('ALL');
+  const filteredLogs = auditLogs.filter(
+    (log) =>
+      (auditStatus === 'ALL' || log.status === auditStatus) &&
+      matchesSearch(auditSearch, log.recipients, log.subject, log.type, log.date)
+  );
+  const auditPager = usePagination(filteredLogs, 10, `${auditSearch}|${auditStatus}`);
   const [isAuditLoading, setIsAuditLoading] = useState(false);
   const [selectedErrorLog, setSelectedErrorLog] = useState<AuditLogItem | null>(null);
 
@@ -1140,12 +1152,12 @@ export default function MailModulePage() {
               onClick={() => setShowSmtpConfig(!showSmtpConfig)}
               className="w-full flex items-center justify-between text-left cursor-pointer"
             >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                   <Server className="w-4 h-4" />
                 </div>
-                <div>
-                  <h3 className="section-heading text-text-primary flex items-center gap-2">
+                <div className="min-w-0">
+                  <h3 className="section-heading text-text-primary flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>SMTP Configuration</span>
                     <span className="text-[10px] font-semibold text-text-secondary px-1.5 py-0.5 rounded bg-slate-100 border border-border font-mono">
                       {smtpHost}:{smtpPort}
@@ -1376,14 +1388,32 @@ export default function MailModulePage() {
           </button>
         </div>
 
+        <ListFilters
+          search={auditSearch}
+          onSearch={setAuditSearch}
+          placeholder="Search by recipient, subject, type or date..."
+          selects={[
+            {
+              label: 'Filter by status',
+              value: auditStatus,
+              onChange: setAuditStatus,
+              allLabel: 'All statuses',
+              options: [
+                { value: 'Success', label: 'Success' },
+                { value: 'Failed', label: 'Failed' },
+              ],
+            },
+          ]}
+        />
+
         {/* Audit Table */}
-        <div className="overflow-x-auto rounded-xl border border-border">
+        <ListScroll pager={auditPager} className="rounded-xl border border-border">
           <table
             id="mail-audit-table"
             data-testid="mail-audit-table"
             className="w-full min-w-[720px] text-left border-collapse"
           >
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="bg-slate-50 border-b border-border text-[11px] font-bold text-text-secondary uppercase tracking-wider">
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Time</th>
@@ -1407,8 +1437,14 @@ export default function MailModulePage() {
                     No report email dispatches recorded yet. Use &quot;Send Report Now&quot; or manual generation to test.
                   </td>
                 </tr>
+              ) : filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-text-secondary">
+                    No emails match your search or filter.
+                  </td>
+                </tr>
               ) : (
-                auditLogs.map((log) => {
+                auditPager.pageItems.map((log) => {
                   const isSuccess = log.status === 'Success';
                   return (
                     <tr
@@ -1471,16 +1507,15 @@ export default function MailModulePage() {
               )}
             </tbody>
           </table>
-        </div>
+        </ListScroll>
+        <Pagination pager={auditPager} label="emails" />
       </div>
 
       {/* Error Detail Modal */}
       {selectedErrorLog && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedErrorLog(null);
-          }}
+          {...closeOnBackdropClick(() => setSelectedErrorLog(null))}
         >
           <div
             className="bg-white border border-border rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl"

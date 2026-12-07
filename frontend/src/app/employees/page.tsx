@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { useAuthStore } from "@/lib/store";
-import { getInitials } from "@/lib/utils";
+import { getInitials, newestFirst } from "@/lib/utils";
 import { cachedFetch, invalidateApiCache } from "@/lib/apiCache";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import {
   Plus,
   Mail,
@@ -234,7 +236,7 @@ export default function EmployeesPage() {
   };
 
   // Filtered list
-  const filteredEmployees = employees.filter((emp) => {
+  const filteredEmployees = newestFirst(employees).filter((emp) => {
     const matchesSearch =
       emp.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       emp.email.toLowerCase().includes(searchQuery.toLowerCase());
@@ -251,6 +253,13 @@ export default function EmployeesPage() {
     0
   );
   const activeTimersCount = employees.filter((e) => e.activeTimer).length;
+
+  // A newly created record is first in the list, so its id also sends the pager back to page 1
+  const pager = usePagination(
+    filteredEmployees,
+    12, // three cards a row
+    `${searchQuery}|${filterRole}|${filterStatus}|${filteredEmployees[0]?.id}`
+  );
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -388,8 +397,10 @@ export default function EmployeesPage() {
           No team members match your search or filter.
         </div>
       ) : (
+        <>
+        <ListScroll pager={pager} className="-mx-1 p-1">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filteredEmployees.map((emp) => {
+          {pager.pageItems.map((emp) => {
             const initials = getInitials(emp.name);
 
             return (
@@ -400,7 +411,7 @@ export default function EmployeesPage() {
                 <div className="space-y-3.5">
                   {/* Top: Avatar, Name, Role */}
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl overflow-hidden bg-primary-subtle text-primary border border-blue-200 flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
                         {emp.avatarUrl ? (
                           <img src={emp.avatarUrl} alt={emp.displayName || emp.name} className="w-full h-full object-cover" />
@@ -408,7 +419,7 @@ export default function EmployeesPage() {
                           initials
                         )}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <h3 className="card-title text-text-primary flex items-center gap-1.5">
                           <span>{emp.displayName || emp.name}</span>
                           {emp.id === user?.id && (
@@ -418,13 +429,13 @@ export default function EmployeesPage() {
                           )}
                         </h3>
                         {emp.title && (
-                          <p className="text-[11px] text-slate-500 font-medium truncate max-w-[180px]">
+                          <p className="text-[11px] text-slate-500 font-medium truncate">
                             {emp.title}
                           </p>
                         )}
                         <p className="helper-text text-text-secondary flex items-center gap-1 mt-0.5">
-                          <Mail className="w-3 h-3 text-slate-400" />
-                          <span className="truncate max-w-[150px] sm:max-w-[180px]">{emp.email}</span>
+                          <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate" title={emp.email}>{emp.email}</span>
                         </p>
                       </div>
                     </div>
@@ -504,16 +515,21 @@ export default function EmployeesPage() {
                 <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
                   {isAdmin ? (
                     <>
-                      <button
-                        onClick={() => handleToggleActive(emp)}
-                        className={`text-xs font-medium px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
-                          emp.isActive
-                            ? "bg-slate-50 text-text-secondary hover:text-text-primary border-border"
-                            : "bg-green-50 text-success border-green-200 hover:bg-green-100"
-                        }`}
-                      >
-                        {emp.isActive ? "Deactivate" : "Activate"}
-                      </button>
+                      {emp.id === user?.id ? (
+                        /* You cannot deactivate your own account (the server refuses it too) */
+                        <span />
+                      ) : (
+                        <button
+                          onClick={() => handleToggleActive(emp)}
+                          className={`text-xs font-medium px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
+                            emp.isActive
+                              ? "bg-slate-50 text-text-secondary hover:text-text-primary border-border"
+                              : "bg-green-50 text-success border-green-200 hover:bg-green-100"
+                          }`}
+                        >
+                          {emp.isActive ? "Deactivate" : "Activate"}
+                        </button>
+                      )}
 
                       <div className="flex items-center gap-1.5">
                         <button
@@ -545,15 +561,18 @@ export default function EmployeesPage() {
             );
           })}
         </div>
+        </ListScroll>
+        <Pagination pager={pager} label="employees" />
+        </>
       )}
 
       {/* Add / Edit Employee Modal */}
       {showModal && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting) handleCloseModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!submitting) handleCloseModal();
+          })}
         >
           <div
             className="w-full max-w-lg bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto"
@@ -702,9 +721,9 @@ export default function EmployeesPage() {
       {empToDelete && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setEmpToDelete(null);
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!deleting) setEmpToDelete(null);
+          })}
         >
           <div
             className="w-full max-w-md bg-white border border-border rounded-card p-6 shadow-xl space-y-4"

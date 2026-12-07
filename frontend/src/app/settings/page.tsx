@@ -14,6 +14,9 @@ import {
   X,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/MiniModal";
+import { ListFilters } from "@/components/ui/ListFilters";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { matchesSearch } from "@/lib/utils";
 
 export default function SettingsPage() {
   const { user, setAgencyBranding } = useAuthStore();
@@ -176,6 +179,16 @@ export default function SettingsPage() {
     };
     reader.readAsDataURL(file);
   };
+
+  const [logSearch, setLogSearch] = useState("");
+  const [logAction, setLogAction] = useState("ALL");
+  const logActions = [...new Set<string>(auditLogs.map((log) => log.action))].sort();
+  const filteredLogs = auditLogs.filter(
+    (log) =>
+      (logAction === "ALL" || log.action === logAction) &&
+      matchesSearch(logSearch, log.action, log.entityType, log.user?.name, log.ipAddress, log.details)
+  );
+  const logPager = usePagination(filteredLogs, 10, `${logSearch}|${logAction}`);
 
   if (!isAdmin) {
     return (
@@ -424,9 +437,27 @@ export default function SettingsPage() {
         {auditLogs.length === 0 ? (
           <p className="text-xs text-text-secondary">No audit logs recorded yet.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ListFilters
+            search={logSearch}
+            onSearch={setLogSearch}
+            placeholder="Search by user, entity or details..."
+            selects={[
+              {
+                label: "Filter by action",
+                value: logAction,
+                onChange: setLogAction,
+                allLabel: "All actions",
+                options: logActions.map((action) => ({ value: action, label: action })),
+              },
+            ]}
+          />
+          {filteredLogs.length === 0 && (
+            <p className="text-xs text-text-secondary">No audit logs match your search or filter.</p>
+          )}
+          <ListScroll pager={logPager}>
             <table className="w-full min-w-[600px] text-left text-xs border-collapse">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-white">
                 <tr className="border-b border-border text-slate-500 font-semibold">
                   <th className="py-2">Time</th>
                   <th className="py-2">Action</th>
@@ -436,7 +467,7 @@ export default function SettingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {auditLogs.slice(0, 15).map((log) => (
+                {logPager.pageItems.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/50">
                     <td className="py-2 text-slate-500 font-mono text-[11px]">
                       {new Date(log.createdAt).toLocaleDateString()}{" "}
@@ -450,7 +481,9 @@ export default function SettingsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ListScroll>
+          <Pagination pager={logPager} label="log entries" />
+          </>
         )}
       </div>
 

@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useAuthStore, useTimerStore, useChatStore, formatSecondsToTimer, checkIsAfterOfficeHours, fetchTimeState } from "@/lib/store";
-import { getStageBadge } from "@/lib/utils";
+import { getStageBadge, newestFirst } from "@/lib/utils";
 import { invoiceDueInfo } from "@/lib/invoiceDue";
 import { cachedFetch, getCachedData } from "@/lib/apiCache";
 import { ProjectOptions, splitProjectChoice } from "@/components/forms/ProjectOptions";
@@ -276,7 +276,7 @@ export default function DashboardPage() {
                 ) : isAfterHours ? (
                   <span className="text-amber-700 font-medium flex items-center gap-1">
                     <Moon className="w-3 h-3 text-amber-600" />
-                    <span>AFTER HOURS</span>
+                    <span>{afterHoursInfo.isDayOff ? "DAY OFF" : "AFTER HOURS"}</span>
                   </span>
                 ) : (
                   <span className="text-text-secondary">STOPPED</span>
@@ -354,7 +354,8 @@ export default function DashboardPage() {
                 {isAfterHours && (
                   <div className="flex items-center justify-between text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200">
                     <span className="flex items-center gap-1 font-medium">
-                      <Moon className="w-3.5 h-3.5 text-amber-600" /> After Hours Overtime
+                      <Moon className="w-3.5 h-3.5 text-amber-600" />{" "}
+                      {afterHoursInfo.isDayOff ? "Day Off Overtime" : "After Hours Overtime"}
                     </span>
                     <span className="text-amber-700 text-[10px]">Runs until manually stopped</span>
                   </div>
@@ -847,7 +848,7 @@ export default function DashboardPage() {
                 clients.length > 2 ? "max-h-[210px] overflow-y-auto pr-1" : ""
               }`}
             >
-              {clients.map((c) => (
+              {newestFirst(clients).map((c) => (
                 <div
                   key={c.id}
                   className="p-3.5 rounded-xl bg-white border border-border hover:border-slate-300 transition shadow-xs flex items-center justify-between gap-4"

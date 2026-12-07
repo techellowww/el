@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore, useTimerStore, invalidateTimeState } from '@/lib/store';
@@ -1766,9 +1767,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       {showIdleStoppedModal && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowIdleStoppedModal(false);
-          }}
+          {...closeOnBackdropClick(() => setShowIdleStoppedModal(false))}
         >
           <div
             className="bg-white rounded-2xl shadow-2xl border border-red-200 max-w-md w-full p-6 space-y-4"

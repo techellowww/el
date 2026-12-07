@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { ManualTimeEntryForm } from "@/components/forms/ManualTimeEntryForm";
 import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours } from "@/lib/store";
 import { formatLocalDate, getInitials } from "@/lib/utils";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { cachedFetch } from "@/lib/apiCache";
 import { ProjectOptions, splitProjectChoice } from "@/components/forms/ProjectOptions";
 import {
@@ -207,6 +208,8 @@ export default function TimeSheetPage() {
     (activeTimer?.description && /\[Overtime\]/i.test(activeTimer.description))
   );
 
+  const pager = usePagination(entries, 10, `${startDate}|${endDate}|${isAllDates}|${filterProjectId}|${filterUserId}`);
+
   // Summary Metrics calculations
   const totalTrackedSeconds = useMemo(() => {
     return entries.reduce((acc, curr) => acc + (curr.durationSeconds || 0), 0);
@@ -284,7 +287,7 @@ export default function TimeSheetPage() {
 
       {/* Main Stopwatch Widget */}
       <div className="p-4 sm:p-6 lg:p-8 rounded-card bg-white border border-border shadow-sm space-y-5 sm:space-y-6">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+        <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <div
@@ -324,7 +327,9 @@ export default function TimeSheetPage() {
                       ? "OVERTIME RUNNING"
                       : "TIMER RUNNING"
                     : isAfterHours
-                    ? "AFTER OFFICE HOURS"
+                    ? afterHoursInfo.isDayOff
+                      ? "DAY OFF TODAY"
+                      : "AFTER OFFICE HOURS"
                     : "STOPWATCH READY"}
                 </span>
               </div>
@@ -380,7 +385,7 @@ export default function TimeSheetPage() {
           {activeTimer ? (
             <button
               onClick={handleStopTimer}
-              className="flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-error hover:bg-red-700 text-white btn-text shadow-sm transition cursor-pointer self-start xl:self-auto shrink-0 whitespace-nowrap"
+              className="flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-error hover:bg-red-700 text-white btn-text shadow-sm transition cursor-pointer self-start 2xl:self-auto shrink-0 whitespace-nowrap"
             >
               <Square className="w-4 h-4 fill-white shrink-0" />
               <span>Stop Timer</span>
@@ -388,14 +393,14 @@ export default function TimeSheetPage() {
           ) : (
             <form
               onSubmit={handleStartTimer}
-              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full xl:w-auto"
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full 2xl:w-auto min-w-0"
             >
               <select
                 id="timesheet-timer-project-select"
                 data-testid="timesheet-timer-project-select"
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="w-full sm:w-auto px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary max-w-full sm:max-w-sm truncate"
+                className="w-full sm:w-auto sm:min-w-0 px-3.5 py-2.5 bg-white border border-border rounded-xl body-text text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary max-w-full sm:max-w-sm truncate"
               >
                 <ProjectOptions projects={projects} />
               </select>
@@ -411,7 +416,7 @@ export default function TimeSheetPage() {
               <button
                 type="submit"
                 disabled={!selectedProjectId}
-                className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white btn-text shadow-sm transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white btn-text shadow-sm transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
                   isAfterHours
                     ? "bg-amber-600 hover:bg-amber-700"
                     : "bg-success hover:bg-green-700"
@@ -716,9 +721,9 @@ export default function TimeSheetPage() {
           </div>
         ) : (
           <div className="bg-white border border-border rounded-card overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
+            <ListScroll pager={pager}>
               <table className="w-full min-w-[720px] text-left">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-border bg-slate-50 text-text-secondary table-header-text uppercase font-semibold text-xs">
                     {isAdmin && <th className="py-3 px-4">Team Member</th>}
                     <th className="py-3 px-4">Date & Time</th>
@@ -729,7 +734,7 @@ export default function TimeSheetPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border text-text-primary">
-                  {entries.map((entry) => {
+                  {pager.pageItems.map((entry) => {
                     const isEntryOvertime = Boolean(
                       entry.isOvertime ||
                       (entry.description && /\[Overtime\]/i.test(entry.description))
@@ -817,7 +822,8 @@ export default function TimeSheetPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </ListScroll>
+            <Pagination pager={pager} label="entries" className="px-4 py-2.5 bg-slate-50/75 border-t border-border" />
           </div>
         )}
       </div>

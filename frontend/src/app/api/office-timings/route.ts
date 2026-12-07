@@ -6,6 +6,8 @@ import { invalidateOfficeScheduleCache } from '@/services/timerEngine';
 
 export const dynamic = "force-dynamic";
 
+const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
 // Office Timings Route - auto-cutoff supported
 export async function GET(request?: Request) {
   try {
@@ -32,12 +34,19 @@ export async function PUT(request: Request) {
     const {
       openingTime = '09:00',
       closingTime = '18:00',
-      workingDays = 'MON,TUE,WED,THU,FRI,SAT,SUN',
+      workingDays: requestedDays = WEEK_DAYS.join(','),
       timezone = 'Asia/Kolkata',
       allowOutsideHours = true,
       autoCutoffEnabled = true,
       dayTimings,
     } = body;
+
+    // Days left out of workingDays are weekly days off: timers started on them count as overtime
+    const requested = String(requestedDays).toUpperCase().split(',').map((d) => d.trim());
+    const workingDays = WEEK_DAYS.filter((d) => requested.includes(d)).join(',');
+    if (!workingDays) {
+      return NextResponse.json({ error: 'At least one day of the week must be a working day.' }, { status: 400 });
+    }
 
     const serializedDayTimings = dayTimings
       ? typeof dayTimings === 'string'
@@ -48,7 +57,7 @@ export async function PUT(request: Request) {
     const updated = await upsertAccountSetting('schedule', session.accountId, {
         openingTime: openingTime || '09:00',
         closingTime: closingTime || '18:00',
-        workingDays: workingDays || 'MON,TUE,WED,THU,FRI,SAT,SUN',
+        workingDays,
         timezone: timezone || 'Asia/Kolkata',
         allowOutsideHours: allowOutsideHours ?? true,
         autoCutoffEnabled: autoCutoffEnabled ?? true,

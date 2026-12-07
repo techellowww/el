@@ -17,6 +17,7 @@ import {
   Loader2,
   Activity,
 } from 'lucide-react';
+import { dateInTimeZone } from '@/lib/utils';
 import { TimePicker12h, format24hTo12h } from '@/components/ui/TimePicker12h';
 
 interface DaySchedule {
@@ -54,6 +55,21 @@ const DAYS_META: Array<{ key: keyof DaySchedulesState; label: string; short: str
   { key: 'SUN', label: 'Sunday', short: 'Sun', isWeekend: true },
 ];
 
+/**
+ * The date a one-time day off applies to: this week's date, or next week's when the day has already passed.
+ */
+function getOneTimeClosure(dayKey: keyof DaySchedulesState, timezone: string) {
+  const today = new Date(`${dateInTimeZone(new Date(), timezone)}T00:00:00Z`);
+  const todayIndex = (today.getUTCDay() + 6) % 7; // Monday = 0, same order as DAYS_META
+  const dayIndex = DAYS_META.findIndex((d) => d.key === dayKey);
+  const date = new Date(today.getTime() + ((dayIndex - todayIndex + 7) % 7) * 86400000);
+  const shown = date.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+  return {
+    date: date.toISOString().slice(0, 10),
+    label: `${dayIndex < todayIndex ? 'next' : 'this'} week only (${shown})`,
+  };
+}
+
 function calculateWindowHours(start: string, end: string): string {
   try {
     const [sH, sM] = start.split(':').map(Number);
@@ -74,6 +90,9 @@ export default function OfficeTimingsPage() {
   const isAdmin = user?.role === 'ADMIN';
 
   const [daySchedules, setDaySchedules] = useState<DaySchedulesState>(DEFAULT_DAY_SCHEDULES);
+  // 'weekly' = closed every week (left out of the saved workingDays).
+  // 'once' = closed on one date only (saved as that day's closedOn), then open again.
+  const [daysOff, setDaysOff] = useState<Partial<Record<keyof DaySchedulesState, 'weekly' | 'once'>>>({});
   const [autoCutoffEnabled, setAutoCutoffEnabled] = useState(true);
   const [timezone, setTimezone] = useState('Asia/Kolkata');
 
@@ -95,6 +114,21 @@ export default function OfficeTimingsPage() {
       if (data?.schedule) {
         setAutoCutoffEnabled(data.schedule.autoCutoffEnabled ?? true);
         setTimezone(data.schedule.timezone || 'Asia/Kolkata');
+        const working = (data.schedule.workingDays || '').split(',').map((d: string) => d.trim().toUpperCase());
+        let savedTimings: any = {};
+        try {
+          savedTimings =
+            (typeof data.schedule.dayTimings === 'string' ? JSON.parse(data.schedule.dayTimings) : data.schedule.dayTimings) || {};
+        } catch {
+          // fallback: no one-time days off
+        }
+        const today = dateInTimeZone(new Date(), data.schedule.timezone || 'Asia/Kolkata');
+        const loadedDaysOff: typeof daysOff = {};
+        for (const { key } of DAYS_META) {
+          if (data.schedule.workingDays && !working.includes(key)) loadedDaysOff[key] = 'weekly';
+          else if (savedTimings[key]?.closedOn >= today) loadedDaysOff[key] = 'once';
+        }
+        setDaysOff(loadedDaysOff);
 
         if (data.schedule.dayTimings) {
           try {
@@ -144,6 +178,10 @@ export default function OfficeTimingsPage() {
     }));
   };
 
+  const handleToggleDayOff = (dayKey: keyof DaySchedulesState) => {
+    setDaysOff((prev) => ({ ...prev, [dayKey]: prev[dayKey] ? undefined : 'weekly' }));
+  };
+
   const handleCopyMonToWeekdays = () => {
     const mondayTiming = daySchedules.MON;
     setDaySchedules((prev) => ({
@@ -175,6 +213,12 @@ export default function OfficeTimingsPage() {
       e.preventDefault();
     }
 
+    const workingDays = DAYS_META.map((d) => d.key).filter((key) => daysOff[key] !== 'weekly');
+    if (workingDays.length === 0) {
+      setMessage({ type: 'error', text: 'At least one day of the week must be a working day.' });
+      return;
+    }
+
     setIsSaving(true);
     setMessage(null);
 
@@ -186,10 +230,19 @@ export default function OfficeTimingsPage() {
         body: JSON.stringify({
           openingTime: daySchedules.MON?.start || '09:00',
           closingTime: daySchedules.MON?.end || '18:00',
-          workingDays: 'MON,TUE,WED,THU,FRI,SAT,SUN',
+          workingDays: workingDays.join(','),
           timezone,
           autoCutoffEnabled,
-          dayTimings: daySchedules,
+          dayTimings: Object.fromEntries(
+            DAYS_META.map(({ key }) => [
+              key,
+              {
+                start: daySchedules[key].start,
+                end: daySchedules[key].end,
+                ...(daysOff[key] === 'once' ? { closedOn: getOneTimeClosure(key, timezone).date } : {}),
+              },
+            ])
+          ),
         }),
       });
 
@@ -304,7 +357,7 @@ export default function OfficeTimingsPage() {
                 </div>
                 <p className="helper-text text-text-secondary mt-0.5">
                   {isAdmin
-                    ? 'Set separate opening and closing times for each individual day of the week.'
+                    ? 'Set opening and closing times for each day, or mark a day off: every week, or one week only. Work tracked on a day off counts as overtime.'
                     : 'Standard office operational schedules configured by administrators.'}
                 </p>
               </div>
@@ -342,6 +395,9 @@ export default function OfficeTimingsPage() {
             <div className="space-y-3">
               {DAYS_META.map((day) => {
                 const schedule = daySchedules[day.key];
+                const dayOff = daysOff[day.key];
+                const isDayOff = Boolean(dayOff);
+                const oneTime = getOneTimeClosure(day.key, timezone);
                 const windowStr = calculateWindowHours(schedule.start, schedule.end);
 
                 return (
@@ -350,7 +406,9 @@ export default function OfficeTimingsPage() {
                     id={`day-timing-${day.key.toLowerCase()}`}
                     data-testid={`day-timing-${day.key.toLowerCase()}`}
                     className={`p-3.5 sm:p-4 rounded-xl border transition-all flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 sm:gap-4 ${
-                      day.isWeekend
+                      isDayOff
+                        ? 'bg-amber-50/60 border-amber-200'
+                        : day.isWeekend
                         ? 'bg-slate-50/70 border-border hover:border-slate-300'
                         : 'bg-white border-border hover:border-slate-300'
                     }`}
@@ -366,13 +424,52 @@ export default function OfficeTimingsPage() {
                         )}
                       </div>
                       <span className="helper-text text-text-secondary font-mono mt-0.5 block">
-                        Window: {windowStr}
+                        {isDayOff ? 'Day off' : `Window: ${windowStr}`}
                       </span>
+                      {isAdmin && (
+                        <label className="mt-2 inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-text-primary">
+                          <input
+                            type="checkbox"
+                            data-testid={`day-off-${day.key}`}
+                            checked={isDayOff}
+                            onChange={() => handleToggleDayOff(day.key)}
+                            className="w-4 h-4 rounded border-border accent-primary cursor-pointer"
+                          />
+                          <span>Day off</span>
+                        </label>
+                      )}
                     </div>
 
                     {/* Start Time and End Time */}
-                    {isAdmin ? (
-                      <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+                    {isDayOff ? (
+                      <div className="flex-1 py-2 px-3 rounded-xl border border-dashed border-amber-300 bg-white text-xs sm:text-sm text-amber-800 font-medium">
+                        {isAdmin ? (
+                          <div role="radiogroup" aria-label={`${day.label} day off`} className="flex flex-col sm:flex-row sm:flex-wrap gap-x-6 gap-y-2">
+                            {([
+                              ['weekly', `Closed every ${day.label}`],
+                              ['once', `Closed ${oneTime.label}`],
+                            ] as const).map(([value, label]) => (
+                              <label key={value} className="inline-flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name={`day-off-type-${day.key}`}
+                                  data-testid={`day-off-${value}-${day.key}`}
+                                  checked={dayOff === value}
+                                  onChange={() => setDaysOff((prev) => ({ ...prev, [day.key]: value }))}
+                                  className="w-4 h-4 accent-primary cursor-pointer"
+                                />
+                                <span>{label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        ) : dayOff === 'weekly' ? (
+                          `Closed every ${day.label}`
+                        ) : (
+                          `Closed ${oneTime.label}`
+                        )}
+                      </div>
+                    ) : isAdmin ? (
+                      <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-4">
                         {/* Start Time */}
                         <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
                           <label

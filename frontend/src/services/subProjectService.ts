@@ -29,7 +29,7 @@ export async function getSubProjectsByProject(projectId: string): Promise<SubPro
   try {
     const subProjects = await prisma.subProject.findMany({
       where: { projectId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
     });
 
     return subProjects.map((sp: any) => ({

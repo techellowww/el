@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { matchesSearch } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
 import {
@@ -38,6 +41,7 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(() => !cachedInvoices);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [clientFilter, setClientFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // New Invoice Modal
@@ -341,15 +345,24 @@ export default function InvoicesPage() {
   const filteredInvoices = invoices.filter((inv) => {
     if (statusFilter !== "ALL" && inv.status !== statusFilter) return false;
     if (clientFilter !== "ALL" && inv.clientId !== clientFilter) return false;
-    return true;
+    return matchesSearch(searchQuery, inv.invoiceNumberDisplay, inv.client?.name, inv.project?.name);
   });
+  const filterKey = `${searchQuery}|${statusFilter}|${clientFilter}`;
+  const pager = usePagination(filteredInvoices, 10, `${filterKey}|${filteredInvoices[0]?.id}`);
+
+  // "Select all" covers the visible page only, and a new filter clears the selection,
+  // so a bulk delete never includes rows that were filtered out of view
+  const allOnPageSelected = pager.pageItems.length > 0 && pager.pageItems.every((row) => selectedIds.includes(row.id));
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [filterKey]);
 
   const handleToggleSelectAll = () => {
-    if (selectedIds.length === filteredInvoices.length && filteredInvoices.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredInvoices.map((inv) => inv.id));
-    }
+    const pageIds = pager.pageItems.map((inv) => inv.id);
+    setSelectedIds((prev) => {
+      const others = prev.filter((id) => !pageIds.includes(id));
+      return allOnPageSelected ? others : [...others, ...pageIds];
+    });
   };
 
   const handleToggleSelectOne = (id: string) => {
@@ -484,6 +497,15 @@ export default function InvoicesPage() {
           ))}
         </div>
 
+        <input
+          type="text"
+          aria-label="Search invoices"
+          placeholder="Search number, client or project..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="flex-1 min-w-[180px] sm:max-w-xs sm:ml-auto px-3 py-1.5 rounded-lg border border-border bg-white text-xs text-text-primary placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20"
+        />
+
         {clients.length > 0 && (
           <select
             value={clientFilter}
@@ -537,23 +559,22 @@ export default function InvoicesPage() {
       ) : filteredInvoices.length === 0 ? (
         <div className="p-12 text-center bg-white rounded-card border border-border text-text-secondary">
           <FileText className="w-10 h-10 mx-auto text-slate-400 mb-2" />
-          <p className="text-base font-semibold text-text-primary">No invoices found</p>
+          <p className="text-base font-semibold text-text-primary">{invoices.length > 0 ? "No invoices match your search or filters" : "No invoices found"}</p>
           <p className="text-xs text-text-secondary mt-1">Create an invoice from deliverables or time entries to get started.</p>
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-border shadow-xs overflow-hidden flex flex-col">
-          {/* Inbuilt Scroll View Container */}
-          <div className="overflow-x-auto overflow-y-auto max-h-[480px] sm:max-h-[540px] xl:max-h-[calc(100vh-420px)] min-h-[280px] overscroll-contain">
+          <ListScroll pager={pager}>
             <table className="w-full min-w-[820px] text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-border shadow-2xs">
                 <tr className="text-text-secondary font-semibold">
                   <th className="py-3.5 px-3 bg-slate-50 sticky top-0 z-10 w-10 text-center">
                     <input
                       type="checkbox"
-                      checked={filteredInvoices.length > 0 && selectedIds.length === filteredInvoices.length}
+                      checked={allOnPageSelected}
                       onChange={handleToggleSelectAll}
                       className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer accent-primary"
-                      title="Select all invoices"
+                      title="Select all invoices on this page"
                     />
                   </th>
                   <th className="py-3.5 px-4 bg-slate-50 sticky top-0 z-10">Invoice #</th>
@@ -565,7 +586,7 @@ export default function InvoicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredInvoices.map((inv) => {
+                {pager.pageItems.map((inv) => {
                   const statusColors: Record<string, string> = {
                     DRAFT: "bg-slate-100 text-slate-700 border-slate-300",
                     SENT: "bg-blue-50 text-blue-700 border-blue-200",
@@ -692,17 +713,8 @@ export default function InvoicesPage() {
                 })}
               </tbody>
             </table>
-          </div>
-          {/* Inbuilt Scroll View Status Bar */}
-          <div className="px-4 py-2.5 bg-slate-50/75 border-t border-border flex items-center justify-between text-[11px] text-text-secondary">
-            <span>
-              Showing {filteredInvoices.length} invoice{filteredInvoices.length === 1 ? "" : "s"}
-              {selectedIds.length > 0 && (
-                <strong className="text-red-700 ml-1.5">• {selectedIds.length} selected</strong>
-              )}
-            </span>
-            <span className="text-[10px] text-slate-400 font-medium">Inbuilt Scroll View</span>
-          </div>
+          </ListScroll>
+          <Pagination pager={pager} label="invoices" className="px-4 py-2.5 bg-slate-50/75 border-t border-border" />
         </div>
       )}
 
@@ -710,9 +722,9 @@ export default function InvoicesPage() {
       {showCreateModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting) handleCloseCreateModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!submitting) handleCloseCreateModal();
+          })}
         >
           <div
             className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-xl space-y-5 my-8 max-h-[90vh] overflow-y-auto"

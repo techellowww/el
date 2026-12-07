@@ -69,7 +69,7 @@ export async function GET(request?: Request) {
     prisma.subProject
       .findMany({
         where: { accountId: session.accountId },
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
       })
       .catch(() => []),
   ]);

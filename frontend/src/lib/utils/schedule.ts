@@ -17,7 +17,35 @@ export interface AfterHoursCheckResult {
   closingTime: string;
   openingTime: string;
   dayOfWeek: string;
+  /** Today is marked as a day off in Office Timings */
+  isDayOff?: boolean;
   reason?: string;
+}
+
+/**
+ * True when the office is closed on the day `date` falls on (in the schedule's timezone): either every week
+ * (the weekday is not in workingDays) or on that one date only (dayTimings[day].closedOn = "YYYY-MM-DD").
+ */
+export function isDayOffOn(
+  date: Date,
+  schedule: { workingDays?: string | null; timezone?: string | null; dayTimings?: any }
+): boolean {
+  const timeZone = schedule.timezone || "Asia/Kolkata";
+  const day = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(date).toUpperCase();
+  const workingDays = (schedule.workingDays || "MON,TUE,WED,THU,FRI").split(",").map((d) => d.trim().toUpperCase());
+  if (!workingDays.includes(day)) return true;
+  try {
+    const timings = typeof schedule.dayTimings === "string" ? JSON.parse(schedule.dayTimings) : schedule.dayTimings;
+    const closedOn = timings?.[day]?.closedOn;
+    return Boolean(closedOn) && closedOn === dateInTimeZone(date, timeZone);
+  } catch {
+    return false;
+  }
+}
+
+/** Calendar date ("YYYY-MM-DD") of a moment in a timezone. */
+export function dateInTimeZone(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
 /**
@@ -58,17 +86,14 @@ export function checkIsAfterOfficeHours(schedule?: OfficeScheduleData | null): A
     const closeMinutes = closeH * 60 + closeM;
     const openMinutes = openH * 60 + openM;
 
-    const workingDays = (schedule.workingDays || "MON,TUE,WED,THU,FRI")
-      .split(",")
-      .map((d) => d.trim().toUpperCase());
-
-    if (!workingDays.includes(dayOfWeek)) {
+    if (isDayOffOn(now, schedule)) {
       return {
         isAfterHours: true,
+        isDayOff: true,
         closingTime,
         openingTime,
         dayOfWeek,
-        reason: `${dayOfWeek} is outside scheduled working days`,
+        reason: `${dayOfWeek} is a day off`,
       };
     }
 
@@ -171,16 +196,7 @@ export function isOfficeTimeEnded(
       const sMinute = parseInt(startParts.find((p) => p.type === "minute")?.value || "0", 10);
       const startMinutes = sHour * 60 + sMinute;
 
-      const workingDays = (schedule.workingDays || "MON,TUE,WED,THU,FRI")
-        .split(",")
-        .map((d) => d.trim().toUpperCase());
-      const startDayFormatter = new Intl.DateTimeFormat("en-US", {
-        timeZone: tz,
-        weekday: "short",
-      });
-      const startDayOfWeek = startDayFormatter.format(new Date(timerStartTime)).toUpperCase();
-
-      const isStartOnNonWorkingDay = !workingDays.includes(startDayOfWeek);
+      const isStartOnNonWorkingDay = isDayOffOn(new Date(timerStartTime), schedule);
       const isStartAfterClosing =
         closeMinutes > openMinutes
           ? startMinutes >= closeMinutes || startMinutes < openMinutes

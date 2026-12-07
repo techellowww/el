@@ -1,8 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { matchesSearch, newestFirst } from "@/lib/utils";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { useAuthStore, useChatStore } from "@/lib/store";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { ListFilters } from "@/components/ui/ListFilters";
 import {
   Users,
   Plus,
@@ -251,9 +255,20 @@ export default function ClientsPage() {
     }
   };
 
-  const displayClients = clients.filter(
-    (c) => c.company !== GENERAL_TEAM_COMPANY
+  const [searchQuery, setSearchQuery] = useState("");
+  const [memberFilter, setMemberFilter] = useState("ALL");
+  const allClients = newestFirst(
+    clients.filter((c) => c.company !== GENERAL_TEAM_COMPANY)
   );
+
+  const displayClients = allClients.filter((c) => {
+    const memberIds = (c.assignments || []).map((a: any) => a.user?.id || a.userId);
+    if (memberFilter === "NONE" && memberIds.length > 0) return false;
+    if (memberFilter !== "ALL" && memberFilter !== "NONE" && !memberIds.includes(memberFilter)) return false;
+    return matchesSearch(searchQuery, c.name, c.company, c.email, c.phone);
+  });
+  // A newly created record is first in the list, so its id also sends the pager back to page 1
+  const pager = usePagination(displayClients, 10, `${searchQuery}|${memberFilter}|${displayClients[0]?.id}`);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -292,16 +307,40 @@ export default function ClientsPage() {
         )}
       </div>
 
+      <ListFilters
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        placeholder="Search by name, company, email or phone..."
+        selects={
+          isAdmin
+            ? [
+                {
+                  label: "Filter by team member",
+                  value: memberFilter,
+                  onChange: setMemberFilter,
+                  allLabel: "All team members",
+                  options: [
+                    { value: "NONE", label: "No one assigned" },
+                    ...employees.map((emp) => ({ value: emp.id, label: emp.name })),
+                  ],
+                },
+              ]
+            : []
+        }
+      />
+
       {/* Clients List */}
       {loading ? (
         <div className="p-12 text-center helper-text text-text-secondary">Loading clients...</div>
       ) : displayClients.length === 0 ? (
         <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm">
-          No clients available.
+          {allClients.length > 0 ? "No clients match your search or filter." : "No clients available."}
         </div>
       ) : (
+        <>
+        <ListScroll pager={pager} className="-mx-1 p-1">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {displayClients.map((c) => {
+          {pager.pageItems.map((c) => {
             const assignedMembers = c.assignments?.map((a: any) => a.user?.name).filter(Boolean) || [];
             return (
               <div
@@ -311,7 +350,7 @@ export default function ClientsPage() {
                 <div className="space-y-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <h3 className="card-title text-text-primary truncate">{c.name}</h3>
+                      <h3 className="card-title text-text-primary break-words">{c.name}</h3>
                       {c.company && (
                         <p className="helper-text text-primary flex items-center gap-1.5 mt-0.5 truncate">
                           <Building className="w-3.5 h-3.5 shrink-0" />
@@ -426,15 +465,18 @@ export default function ClientsPage() {
             );
           })}
         </div>
+        </ListScroll>
+        <Pagination pager={pager} label="clients" />
+        </>
       )}
 
       {/* Create Client Modal */}
       {showCreateModal && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting) handleCloseCreateModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!submitting) handleCloseCreateModal();
+          })}
         >
           <div
             className="w-full max-w-lg bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto"
@@ -646,9 +688,9 @@ export default function ClientsPage() {
       {editingClient && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !updating) handleCloseEditModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!updating) handleCloseEditModal();
+          })}
         >
           <div
             className="w-full max-w-lg bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto"
@@ -825,9 +867,9 @@ export default function ClientsPage() {
       {clientToDelete && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setClientToDelete(null);
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!deleting) setClientToDelete(null);
+          })}
         >
           <div
             className="w-full max-w-md bg-white border border-border rounded-card p-6 sm:p-8 shadow-xl space-y-5"

@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
+import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
+import { ListFilters } from "@/components/ui/ListFilters";
+import { matchesSearch } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
 import {
@@ -272,12 +276,30 @@ export default function ProposalsPage() {
     }
   };
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [clientFilter, setClientFilter] = useState("ALL");
+  const filteredProposals = proposals.filter(
+    (p) =>
+      (statusFilter === "ALL" || p.status === statusFilter) &&
+      (clientFilter === "ALL" || p.clientId === clientFilter) &&
+      matchesSearch(searchQuery, p.title, p.client?.name, p.project?.name)
+  );
+  const filterKey = `${searchQuery}|${statusFilter}|${clientFilter}`;
+  const pager = usePagination(filteredProposals, 10, `${filterKey}|${filteredProposals[0]?.id}`);
+  // "Select all" covers the visible page only, and a new filter clears the selection,
+  // so a bulk delete never includes rows that were filtered out of view
+  const allOnPageSelected = pager.pageItems.length > 0 && pager.pageItems.every((row) => selectedIds.includes(row.id));
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [filterKey]);
+
   const handleToggleSelectAll = () => {
-    if (selectedIds.length === proposals.length && proposals.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(proposals.map((p) => p.id));
-    }
+    const pageIds = pager.pageItems.map((p) => p.id);
+    setSelectedIds((prev) => {
+      const others = prev.filter((id) => !pageIds.includes(id));
+      return allOnPageSelected ? others : [...others, ...pageIds];
+    });
   };
 
   const handleToggleSelectOne = (id: string) => {
@@ -412,6 +434,34 @@ export default function ProposalsPage() {
         </div>
       </div>
 
+      <ListFilters
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        placeholder="Search by title, client or project..."
+        selects={[
+          {
+            label: "Filter by status",
+            value: statusFilter,
+            onChange: setStatusFilter,
+            allLabel: "All statuses",
+            options: [
+              { value: "DRAFT", label: "Draft" },
+              { value: "SENT", label: "Sent" },
+              { value: "SIGNED", label: "Signed" },
+              { value: "DECLINED", label: "Declined" },
+              { value: "EXPIRED", label: "Expired" },
+            ],
+          },
+          {
+            label: "Filter by client",
+            value: clientFilter,
+            onChange: setClientFilter,
+            allLabel: "All clients",
+            options: clients.map((c) => ({ value: c.id, label: c.name })),
+          },
+        ]}
+      />
+
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (
         <div className="p-3.5 px-4 rounded-xl bg-red-50 border border-red-200 flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1">
@@ -452,20 +502,23 @@ export default function ProposalsPage() {
           <p className="text-base font-semibold text-text-primary">No proposals found</p>
           <p className="text-xs text-text-secondary mt-1">Use the AI Proposal assistant to generate your first draft in seconds.</p>
         </div>
+      ) : filteredProposals.length === 0 ? (
+        <div className="p-12 text-center bg-white rounded-card border border-border body-text text-text-secondary">
+          No proposals match your search or filters.
+        </div>
       ) : (
         <div className="bg-white rounded-2xl border border-border shadow-xs overflow-hidden flex flex-col">
-          {/* Inbuilt Scroll View Container */}
-          <div className="overflow-x-auto overflow-y-auto max-h-[500px] sm:max-h-[560px] xl:max-h-[calc(100vh-360px)] min-h-[280px] overscroll-contain">
+          <ListScroll pager={pager}>
             <table className="w-full min-w-[760px] text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-border shadow-2xs">
                 <tr className="text-text-secondary font-semibold">
                   <th className="py-3.5 px-3 bg-slate-50 sticky top-0 z-10 w-10 text-center">
                     <input
                       type="checkbox"
-                      checked={proposals.length > 0 && selectedIds.length === proposals.length}
+                      checked={allOnPageSelected}
                       onChange={handleToggleSelectAll}
                       className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer accent-primary"
-                      title="Select all proposals"
+                      title="Select all proposals on this page"
                     />
                   </th>
                   <th className="py-3.5 px-4 bg-slate-50 sticky top-0 z-10">Proposal Title</th>
@@ -477,7 +530,7 @@ export default function ProposalsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {proposals.map((prop) => {
+                {pager.pageItems.map((prop) => {
                   const statusColors: Record<string, string> = {
                     DRAFT: "bg-slate-100 text-slate-700 border-slate-300",
                     SENT: "bg-blue-50 text-blue-700 border-blue-200",
@@ -583,17 +636,8 @@ export default function ProposalsPage() {
                 })}
               </tbody>
             </table>
-          </div>
-          {/* Inbuilt Scroll View Status Bar */}
-          <div className="px-4 py-2.5 bg-slate-50/75 border-t border-border flex items-center justify-between text-[11px] text-text-secondary">
-            <span>
-              Showing {proposals.length} proposal{proposals.length === 1 ? "" : "s"}
-              {selectedIds.length > 0 && (
-                <strong className="text-red-700 ml-1.5">• {selectedIds.length} selected</strong>
-              )}
-            </span>
-            <span className="text-[10px] text-slate-400 font-medium">Inbuilt Scroll View</span>
-          </div>
+          </ListScroll>
+          <Pagination pager={pager} label="proposals" className="px-4 py-2.5 bg-slate-50/75 border-t border-border" />
         </div>
       )}
 
@@ -601,9 +645,9 @@ export default function ProposalsPage() {
       {showModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !submitting && !isGeneratingAi) handleCloseModal();
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!submitting && !isGeneratingAi) handleCloseModal();
+          })}
         >
           <div
             className="bg-white rounded-2xl max-w-3xl w-full p-4 sm:p-6 shadow-xl space-y-5 my-8 max-h-[90vh] overflow-y-auto"

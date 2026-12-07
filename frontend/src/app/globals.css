@@ -381,6 +381,13 @@ nextjs-portal,
   .modal-backdrop {
     @apply fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm;
   }
+  /* Scroll area of a paged list (components/ui/Pagination.tsx) */
+  .list-scroll {
+    @apply overflow-auto max-h-[max(280px,65vh)];
+  }
+  .list-scroll-fixed {
+    @apply h-[max(280px,65vh)];
+  }
   /* Secondary "Cancel" style button */
   .btn-ghost {
     @apply px-4 py-2 rounded-xl text-text-secondary hover:text-text-primary transition;

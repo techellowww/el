@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { closeOnBackdropClick } from "@/lib/modalBackdrop";
+import { ListScroll, Pagination, usePager } from "@/components/ui/Pagination";
 import Link from 'next/link';
 import { useAuthStore, useTimerStore } from '@/lib/store';
 import { formatLocalDate } from '@/lib/utils';
@@ -111,11 +113,15 @@ export default function ScreenshotModulePage() {
     }
   }, [isAdmin]);
 
+  // Only the visible page is fetched: each record carries its image
+  const pager = usePager(totalCount, 10, `${filterUserId}|${filterProjectId}|${filterStartDate}|${filterEndDate}`);
+  const latestRequest = useRef(0);
+
   useEffect(() => {
     if (isAdmin) {
       loadScreenshots();
     }
-  }, [filterUserId, filterProjectId, filterStartDate, filterEndDate, isAdmin]);
+  }, [filterUserId, filterProjectId, filterStartDate, filterEndDate, pager.page, isAdmin]);
 
   useEffect(() => {
     if (agencyName && (!backupDrivePath || backupDrivePath === 'D:/el/backups/screenshots' || backupDrivePath === 'C:/Agency screenshot')) {
@@ -188,9 +194,12 @@ export default function ScreenshotModulePage() {
     if (filterStartDate && filterEndDate && filterStartDate > filterEndDate) {
       return;
     }
+    const requestId = ++latestRequest.current;
     setIsLoading(true);
     try {
       const params = new URLSearchParams();
+      params.append('limit', String(pager.pageSize));
+      params.append('offset', String((pager.page - 1) * pager.pageSize));
       if (filterUserId && filterUserId !== 'ALL') params.append('userId', filterUserId);
       if (filterProjectId && filterProjectId !== 'ALL') params.append('projectId', filterProjectId);
       if (filterStartDate) params.append('startDate', filterStartDate);
@@ -199,14 +208,15 @@ export default function ScreenshotModulePage() {
       const res = await fetch(`/api/screenshots?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
+        if (requestId !== latestRequest.current) return; // a newer page or filter was requested
         setScreenshots(data.screenshots || []);
-        setTotalCount(data.totalCount || (data.screenshots || []).length);
+        setTotalCount(data.totalCount || 0);
         setSelectedIds(new Set());
       }
     } catch (err) {
       console.error('Error fetching screenshots:', err);
     } finally {
-      setIsLoading(false);
+      if (requestId === latestRequest.current) setIsLoading(false);
     }
   };
 
@@ -326,34 +336,19 @@ export default function ScreenshotModulePage() {
       if (backupScope === 'selected') {
         itemsToExport = screenshots.filter((s) => selectedIds.has(s.id));
       } else {
-        itemsToExport = screenshots.filter(
-          (s) => filterProjectId === 'ALL' || s.timeEntry?.project?.id === filterProjectId
-        );
-      }
-
-      // If in-memory items are empty or project has more items on server, query matching items
-      if (itemsToExport.length === 0) {
-        try {
-          const params = new URLSearchParams();
-          if (filterProjectId && filterProjectId !== 'ALL') params.append('projectId', filterProjectId);
-          if (filterUserId && filterUserId !== 'ALL') params.append('userId', filterUserId);
-          if (filterStartDate) params.append('startDate', filterStartDate);
-          if (filterEndDate) params.append('endDate', filterEndDate);
-          params.append('all', 'true');
-          params.append('limit', '200');
-
+        // The table holds one page only, so collect every matching screenshot from the server
+        const params = new URLSearchParams({ all: 'true', limit: '50' });
+        if (filterProjectId && filterProjectId !== 'ALL') params.set('projectId', filterProjectId);
+        if (filterUserId && filterUserId !== 'ALL') params.set('userId', filterUserId);
+        if (filterStartDate) params.set('startDate', filterStartDate);
+        if (filterEndDate) params.set('endDate', filterEndDate);
+        for (;;) {
+          params.set('offset', String(itemsToExport.length));
           const fetchRes = await fetch(`/api/screenshots?${params.toString()}`);
-          if (fetchRes.ok) {
-            const fetchData = await fetchRes.json();
-            const fetchedList = fetchData.screenshots || [];
-            if (backupScope === 'selected' && selectedIds.size > 0) {
-              itemsToExport = fetchedList.filter((s: any) => selectedIds.has(s.id));
-            } else {
-              itemsToExport = fetchedList;
-            }
-          }
-        } catch (fetchErr) {
-          console.warn('Could not fetch additional screenshots for zip export:', fetchErr);
+          if (!fetchRes.ok) throw new Error('Could not load all screenshots for the ZIP. Please try again.');
+          const batch = await fetchRes.json();
+          itemsToExport.push(...(batch.screenshots || []));
+          if (!batch.screenshots?.length || itemsToExport.length >= batch.totalCount) break;
         }
       }
 
@@ -1225,13 +1220,13 @@ export default function ScreenshotModulePage() {
         </div>
 
         {/* Screenshot List / Table */}
-        <div className="overflow-x-auto rounded-xl border border-border">
+        <ListScroll pager={pager} className="rounded-xl border border-border">
           <table
             id="screenshot-history-table"
             data-testid="screenshot-history-table"
             className="w-full min-w-[720px] text-left border-collapse"
           >
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="bg-slate-50 border-b border-border table-header-text uppercase font-semibold text-text-secondary">
                 {isAdmin && (
                   <th className="py-3 px-3 w-10 text-center">
@@ -1375,16 +1370,17 @@ export default function ScreenshotModulePage() {
               )}
             </tbody>
           </table>
-        </div>
+        </ListScroll>
+        <Pagination pager={pager} label="captures" />
       </div>
 
       {/* Backup to Drive Modal */}
       {backupModalOpen && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isBackingUp) setBackupModalOpen(false);
-          }}
+          {...closeOnBackdropClick(() => {
+            if (!isBackingUp) setBackupModalOpen(false);
+          })}
         >
           <div
             className="bg-white border border-border rounded-2xl max-w-lg w-full p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl overflow-y-auto max-h-[90vh] flex flex-col"
@@ -1517,9 +1513,7 @@ export default function ScreenshotModulePage() {
       {previewScreenshot && (
         <div
           className="modal-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPreviewScreenshot(null);
-          }}
+          {...closeOnBackdropClick(() => setPreviewScreenshot(null))}
         >
           <div
             className="bg-white border border-border rounded-2xl max-w-4xl w-full p-5 space-y-4 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import { closeOnBackdropClick } from '@/lib/modalBackdrop';
 import { useAuthStore } from '@/lib/store';
 import { getInitials } from '@/lib/utils';
 import {
@@ -196,7 +197,9 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150" {...closeOnBackdropClick(() => {
+      if (!saving) onClose();
+    })}>
       <div
         className="bg-white rounded-2xl shadow-2xl border border-border w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}

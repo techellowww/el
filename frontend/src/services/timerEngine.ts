@@ -2,10 +2,13 @@ import { prisma } from '@/lib/prisma';
 import { logAuditEvent } from './audit';
 import { toZonedTime, formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { findAccountSetting, listAccountIds } from './accountSettings';
+import { isDayOffOn } from '@/lib/utils/schedule';
 
 export interface DayTiming {
   start: string;
   end: string;
+  /** "YYYY-MM-DD": closed on this one date only */
+  closedOn?: string;
 }
 
 export interface DayTimingsMap {
@@ -267,16 +270,12 @@ export function evaluateTimeClassification(
     const closeMinutes = closeH * 60 + closeM;
     const currentMinutes = curH * 60 + curM;
 
-    const workingDays = (schedule.workingDays || 'MON,TUE,WED,THU,FRI')
-      .split(',')
-      .map((d) => d.trim().toUpperCase());
-
-    if (!workingDays.includes(dayOfWeek)) {
+    if (isDayOffOn(date, schedule)) {
       return {
         isOutsideHours: true,
         classification: 'OUTSIDE_HOURS',
         needsReview: true,
-        reason: `Tracked on ${dayOfWeek}, which is outside scheduled working days (${schedule.workingDays}).`,
+        reason: `Tracked on ${dayOfWeek}, which is marked as a day off.`,
       };
     }
 
@@ -337,10 +336,8 @@ function officeCutoffFor(entry: any, schedule: OfficeScheduleConfig, now: Date):
 
   const startZoned = toZonedTime(entry.startedAt, tz);
   const startMinutes = startZoned.getHours() * 60 + startZoned.getMinutes();
-  const startDayOfWeek = formatInTimeZone(entry.startedAt, tz, 'EEE').toUpperCase();
-  const workingDays = (schedule.workingDays || 'MON,TUE,WED,THU,FRI').split(',').map((d) => d.trim().toUpperCase());
 
-  const isNonWorkingDay = !workingDays.includes(startDayOfWeek);
+  const isNonWorkingDay = isDayOffOn(new Date(entry.startedAt), schedule);
   const isStartedAfterOfficeHours = isNonWorkingDay || (closeMinutes > openMinutes
     ? (startMinutes >= closeMinutes || startMinutes < openMinutes)
     : (startMinutes >= closeMinutes && startMinutes < openMinutes));
