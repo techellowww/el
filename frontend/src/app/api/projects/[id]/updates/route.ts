@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/api";
-import { requireClientAccess } from "@/lib/auth/access";
+import { requireProjectAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(
@@ -17,12 +17,12 @@ export async function POST(
     include: { client: true },
   });
 
-  if (!project) {
+  if (!project || (session.role === "EMPLOYEE" && !project.isActive)) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
   try {
-    await requireClientAccess(session, project.clientId);
+    await requireProjectAccess(session, project);
   } catch {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }

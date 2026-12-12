@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession } from "@/lib/api";
-import { requireClientAccess } from '@/lib/auth/access';
+import { requireProjectAccess } from '@/lib/auth/access';
 import { prisma } from '@/lib/prisma';
 import {
   getSubProjectsByProject,
@@ -25,7 +25,7 @@ export async function GET(
   }
 
   try {
-    await requireClientAccess(session, project.clientId);
+    await requireProjectAccess(session, project);
   } catch {
     // Same as an unknown project: an employee is not told that another client's project exists (guide section 3)
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
@@ -57,7 +57,7 @@ export async function POST(
     const { name, description, stage, budgetHours } = body;
 
     if (!name || !name.trim()) {
-      return NextResponse.json({ error: 'Sub-project name is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Sub task name is required' }, { status: 400 });
     }
 
     const created = await createSubProject({
@@ -87,9 +87,9 @@ export async function POST(
 
     return NextResponse.json({ subProject: created }, { status: 201 });
   } catch (err: any) {
-    console.error('Error creating sub-project:', err);
+    console.error('Error creating sub task:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to create sub-project' },
+      { error: err?.message || 'Failed to create sub task' },
       { status: 500 }
     );
   }

@@ -1,40 +1,32 @@
 import { NextResponse } from "next/server";
 import { errorResponse, requireSession } from "@/lib/api";
-import { requireClientAccess } from "@/lib/auth/access";
+import { employeeProjectWhere, requireClientAccess } from "@/lib/auth/access";
+import { assignmentCovers, setProjectTeam } from "@/services/clientAssignments";
+import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 import { prisma } from "@/lib/prisma";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
-
-export function invalidateProjectsCache(accountId: string) {
-  invalidateServerCache(`projects:${accountId}`);
-}
 
 // GET /api/projects
+// Active projects of active clients. ?include=inactive (Admin, Projects page) adds the inactive ones.
 export async function GET(request?: Request) {
   const session = await requireSession(request);
   if (session instanceof NextResponse) return session;
-
-  const cacheKey = `projects:${session.accountId}:${session.role}:${session.role === "EMPLOYEE" ? session.userId : "all"}`;
-  const cached = getServerCache<any>(cacheKey);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
 
   const whereClause: any = {
     accountId: session.accountId,
   };
 
-  // Employees only see projects for clients they are assigned to
-  if (session.role === "EMPLOYEE") {
-    whereClause.client = {
-      assignments: {
-        some: {
-          userId: session.userId,
-        },
-      },
-    };
+  const includeInactive =
+    session.role === "ADMIN" && Boolean(request) && new URL(request!.url).searchParams.get("include") === "inactive";
+  if (!includeInactive) {
+    whereClause.isActive = true;
+    whereClause.client = { isActive: true };
   }
 
-  const [projects, allSubProjects] = await Promise.all([
+  // Employees only see the projects they were given
+  const isEmployee = session.role === "EMPLOYEE";
+  if (isEmployee) Object.assign(whereClause, employeeProjectWhere(session.userId));
+
+  const [projects, allSubProjects, trackedTime] = await Promise.all([
     prisma.project.findMany({
       where: whereClause,
       orderBy: { createdAt: "desc" },
@@ -44,11 +36,15 @@ export async function GET(request?: Request) {
             id: true,
             name: true,
             company: true,
-            email: true,
-            notes: true,
+            // Contact details and notes are for Admins only
+            email: !isEmployee,
+            notes: !isEmployee,
+            isActive: true,
             assignments: {
               select: {
                 userId: true,
+                allProjects: true,
+                projects: { select: { id: true } },
                 user: { select: { id: true, name: true, email: true, role: true } },
               },
             },
@@ -72,7 +68,19 @@ export async function GET(request?: Request) {
         orderBy: { createdAt: "desc" },
       })
       .catch(() => []),
+    // Finished time per project and sub task. Employees see their own time only, same as the Time Sheet.
+    prisma.timeEntry.groupBy({
+      by: ["projectId", "subProjectId"],
+      where: {
+        accountId: session.accountId,
+        isRunning: false,
+        ...(session.role === "ADMIN" ? {} : { userId: session.userId }),
+      },
+      _sum: { durationSeconds: true },
+    }),
   ]);
+  const secondsFor = (projectId: string, subProjectId: string | null): number =>
+    trackedTime.find((t: any) => t.projectId === projectId && t.subProjectId === subProjectId)?._sum.durationSeconds || 0;
 
   const subProjectsMap: Record<string, any[]> = {};
   for (const sp of allSubProjects) {
@@ -84,6 +92,7 @@ export async function GET(request?: Request) {
       name: sp.name,
       description: sp.description,
       stage: sp.stage,
+      trackedSeconds: secondsFor(sp.projectId, sp.id),
       budgetHours: sp.budgetHours !== null ? Number(sp.budgetHours) : null,
       createdAt: sp.createdAt instanceof Date ? sp.createdAt.toISOString() : String(sp.createdAt),
       updatedAt: sp.updatedAt instanceof Date ? sp.updatedAt.toISOString() : String(sp.updatedAt),
@@ -92,11 +101,21 @@ export async function GET(request?: Request) {
 
   const projectsWithSubProjects = projects.map((p: any) => ({
     ...p,
+    // Only the people who work on this project
+    client: {
+      ...p.client,
+      assignments: p.client.assignments
+        .filter((a: any) => assignmentCovers(a, p.id))
+        .map((a: any) => ({ userId: a.userId, user: a.user })),
+    },
     subProjects: subProjectsMap[p.id] || [],
+    generalSeconds: secondsFor(p.id, null),
+    trackedSeconds: trackedTime
+      .filter((t: any) => t.projectId === p.id)
+      .reduce((sum: number, t: any) => sum + (t._sum.durationSeconds || 0), 0),
   }));
 
   const responseData = { projects: projectsWithSubProjects };
-  setServerCache(cacheKey, responseData, 30000);
   return NextResponse.json(responseData);
 }
 
@@ -108,6 +127,10 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { clientId, name, description, stage, stagingUrl, liveUrl } = body;
+
+    const teamUserIds: string[] | null = Array.isArray(body.teamUserIds)
+      ? body.teamUserIds.filter((u: unknown): u is string => typeof u === "string")
+      : null;
 
     if (!clientId || !name) {
       return NextResponse.json(
@@ -157,7 +180,24 @@ export async function POST(request: Request) {
       },
     });
 
-    invalidateProjectsCache(session.accountId);
+    // Team chosen in the project form
+    if (teamUserIds) {
+      const team = await setProjectTeam(prisma, {
+        accountId: session.accountId,
+        clientId: project.clientId,
+        projectId: project.id,
+        userIds: teamUserIds,
+      });
+      if (team.added.length > 0) {
+        notifyNewClientAssignments({
+          accountId: session.accountId,
+          before: team.before,
+          after: team.added,
+          assignedByUserId: session.userId,
+        }).catch((err: any) => console.warn("[Assignment notification error]:", err?.message));
+      }
+    }
+
 
     return NextResponse.json({ project }, { status: 201 });
   } catch (error: any) {

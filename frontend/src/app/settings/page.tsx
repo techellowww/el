@@ -111,8 +111,7 @@ export default function SettingsPage() {
       setSaveSuccess("Agency branding, logo, and notification preferences saved!");
       setTimeout(() => setSaveSuccess(null), 4000);
       setAccount(data.account);
-      invalidateApiCache("/api/settings");
-      invalidateApiCache("/api/settings/branding");
+      invalidateApiCache();
 
       setAgencyBranding({
         name: data.account.name || "ClientHub",
@@ -149,8 +148,7 @@ export default function SettingsPage() {
       }
 
       setAgencyBranding({ logoUrl: null });
-      invalidateApiCache("/api/settings");
-      invalidateApiCache("/api/settings/branding");
+      invalidateApiCache();
       setSaveSuccess("Agency logo deleted successfully! The sidebar and documents have reverted to default initials badge.");
       setTimeout(() => setSaveSuccess(null), 4500);
     } catch (err: any) {
@@ -365,7 +363,7 @@ export default function SettingsPage() {
 
           <div>
             <label className="block text-xs font-semibold text-text-secondary mb-1">
-              Admin Reply-To Email (Section 8)
+              Admin Reply-To Email
             </label>
             <input
               type="email"
@@ -382,7 +380,7 @@ export default function SettingsPage() {
           {/* Email Notification Toggles (Section 8) */}
           <div className="pt-4 border-t border-border space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-              Email Notification Preferences (Section 8)
+              Email Notification Preferences
             </h3>
             <p className="text-xs text-slate-500">
               Proposal, invoice, and contract signing emails to clients are permanent and cannot be disabled. Optional internal alerts can be toggled:

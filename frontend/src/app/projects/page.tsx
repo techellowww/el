@@ -3,16 +3,19 @@
 import React, { useEffect, useState } from "react";
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { useAuthStore, useChatStore } from "@/lib/store";
-import { getStageBadge, matchesSearch } from "@/lib/utils";
+import { formatDuration, getStageBadge, matchesSearch } from "@/lib/utils";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { ListFilters } from "@/components/ui/ListFilters";
+import { StatusSelect, STATUS_FILTER_OPTIONS, matchesStatus } from "@/components/ui/StatusSelect";
+import { ProjectTeamPicker, projectTeamIds } from "@/components/forms/ProjectTeamPicker";
 import {
   FolderKanban,
   Plus,
   ExternalLink,
   Send,
   Building,
+  Clock,
   AlertCircle,
   Pencil,
   Trash2,
@@ -23,12 +26,21 @@ import {
   MessageSquare,
 } from "lucide-react";
 
+// This page is the only one that lists inactive projects (Admins only)
+const PROJECTS_URL = "/api/projects?include=inactive";
+
 export default function ProjectsPage() {
   const { user } = useAuthStore();
-  const cachedProjects = getCachedData<{ projects: any[] }>("/api/projects")?.projects;
+  // Live unread chat counts per conversation, kept by the chat panel
+  const unreadCounts = useChatStore((s) => s.unreadCounts);
+  const cachedProjects = getCachedData<{ projects: any[] }>(PROJECTS_URL)?.projects;
   const cachedClients = getCachedData<{ clients: any[] }>("/api/clients")?.clients;
   const [projects, setProjects] = useState<any[]>(() => cachedProjects || []);
   const [clients, setClients] = useState<any[]>(() => cachedClients || []);
+  // Admin: employees with their client / project access, for the Team section of the project forms
+  const [employees, setEmployees] = useState<any[]>(() => getCachedData<{ employees: any[] }>("/api/employees")?.employees || []);
+  const [newTeamIds, setNewTeamIds] = useState<string[]>([]);
+  const [editTeamIds, setEditTeamIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(() => !cachedProjects);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +79,7 @@ export default function ProjectsPage() {
   const [postingUpdate, setPostingUpdate] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
 
-  // Sub-Project States
+  // Sub Task States
   const [subProjectModalOpen, setSubProjectModalOpen] = useState(false);
   const [subProjectToEdit, setSubProjectToEdit] = useState<any | null>(null);
   const [targetParentProject, setTargetParentProject] = useState<any | null>(null);
@@ -88,6 +100,7 @@ export default function ProjectsPage() {
     setNewStage("DISCOVERY");
     setNewStagingUrl("");
     setNewLiveUrl("");
+    setNewTeamIds([]);
     setCreateError(null);
   };
 
@@ -104,6 +117,7 @@ export default function ProjectsPage() {
     setEditStage("DISCOVERY");
     setEditStagingUrl("");
     setEditLiveUrl("");
+    setEditTeamIds([]);
     setEditError(null);
   };
 
@@ -136,12 +150,17 @@ export default function ProjectsPage() {
   const fetchProjectsAndClients = async (forceRefresh = false) => {
     try {
       const [pData, cData] = await Promise.all([
-        cachedFetch<{ projects: any[] }>("/api/projects", { forceRefresh }),
+        cachedFetch<{ projects: any[] }>(PROJECTS_URL, { forceRefresh }),
         cachedFetch<{ clients: any[] }>("/api/clients", { forceRefresh }),
       ]);
 
       setProjects(pData.projects || []);
       setClients(cData.clients || []);
+      if (user?.role === "ADMIN") {
+        cachedFetch<{ employees: any[] }>("/api/employees", { forceRefresh })
+          .then((d) => setEmployees(d.employees || []))
+          .catch(() => {});
+      }
       if (cData.clients?.length > 0 && !newClientId) {
         setNewClientId(cData.clients[0].id);
       }
@@ -179,6 +198,7 @@ export default function ProjectsPage() {
           stage: newStage,
           stagingUrl: newStagingUrl,
           liveUrl: newLiveUrl,
+          teamUserIds: newTeamIds,
         }),
       });
 
@@ -190,7 +210,7 @@ export default function ProjectsPage() {
       }
 
       handleCloseCreateModal();
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
       setCreateError(err.message || "Failed to create project");
@@ -207,6 +227,7 @@ export default function ProjectsPage() {
     setEditStage(proj.stage || "DISCOVERY");
     setEditStagingUrl(proj.stagingUrl || "");
     setEditLiveUrl(proj.liveUrl || "");
+    setEditTeamIds(projectTeamIds(employees, proj.clientId, proj.id));
     setEditError(null);
   };
 
@@ -232,6 +253,8 @@ export default function ProjectsPage() {
           stage: editStage,
           stagingUrl: editStagingUrl,
           liveUrl: editLiveUrl,
+          // An inactive client's team is not listed here, so it is left unchanged
+          ...(clients.some((c) => c.id === editClientId) ? { teamUserIds: editTeamIds } : {}),
         }),
       });
 
@@ -243,7 +266,7 @@ export default function ProjectsPage() {
       }
 
       handleCloseEditModal();
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
       setEditError(err.message || "Failed to update project");
@@ -270,7 +293,7 @@ export default function ProjectsPage() {
       }
 
       setProjectToDelete(null);
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
       setDeleteError(err.message || "Failed to delete project");
@@ -304,7 +327,7 @@ export default function ProjectsPage() {
       }
 
       handleClosePostUpdateModal();
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
       setPostError(err.message || "Failed to post status update");
@@ -341,7 +364,7 @@ export default function ProjectsPage() {
         alert(data.error || "Failed to update project stage");
         return;
       }
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
       alert(err.message || "Failed to update project stage");
@@ -399,16 +422,16 @@ export default function ProjectsPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setSubProjectError(data.error || "Failed to save sub-project");
+        setSubProjectError(data.error || "Failed to save sub task");
         setIsSavingSubProject(false);
         return;
       }
 
       handleCloseSubProjectModal();
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
-      setSubProjectError(err.message || "Network error saving sub-project");
+      setSubProjectError(err.message || "Network error saving sub task");
     } finally {
       setIsSavingSubProject(false);
     }
@@ -425,16 +448,16 @@ export default function ProjectsPage() {
 
       if (!res.ok) {
         const data = await res.json();
-        alert(data.error || "Failed to delete sub-project");
+        alert(data.error || "Failed to delete sub task");
         setIsDeletingSubProject(false);
         return;
       }
 
       setSubProjectToDelete(null);
-      invalidateApiCache("/api/projects");
+      invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
-      alert(err.message || "Failed to delete sub-project");
+      alert(err.message || "Failed to delete sub task");
     } finally {
       setIsDeletingSubProject(false);
     }
@@ -448,7 +471,7 @@ export default function ProjectsPage() {
         body: JSON.stringify({ stage: newStage }),
       });
       if (res.ok) {
-        invalidateApiCache("/api/projects");
+        invalidateApiCache();
       fetchProjectsAndClients(true);
       }
     } catch {}
@@ -457,10 +480,29 @@ export default function ProjectsPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
+  const handleStatusChange = async (id: string, isActive: boolean) => {
+    const res = await fetch(`/api/projects/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      alert("Could not change the project's status. Please try again.");
+      return;
+    }
+    invalidateApiCache();
+    fetchProjectsAndClients(true);
+  };
+
+  // A project of an inactive client is hidden elsewhere too, so it counts as inactive here
+  const isShownElsewhere = (p: any) => p.isActive && p.client?.isActive !== false;
   const [clientFilter, setClientFilter] = useState("ALL");
   const filteredProjects = projects.filter(
     (p) =>
       (stageFilter === "ALL" || p.stage === stageFilter) &&
+      matchesStatus(statusFilter, isShownElsewhere(p)) &&
       (clientFilter === "ALL" || p.clientId === clientFilter) &&
       matchesSearch(searchQuery, p.name, p.client?.name, p.client?.company, ...(p.subProjects || []).map((s: any) => s.name))
   );
@@ -468,7 +510,7 @@ export default function ProjectsPage() {
   const pager = usePagination(
     filteredProjects,
     10,
-    `${searchQuery}|${stageFilter}|${clientFilter}|${filteredProjects[0]?.id}`
+    `${searchQuery}|${stageFilter}|${statusFilter}|${clientFilter}|${filteredProjects[0]?.id}`
   );
 
   return (
@@ -483,7 +525,7 @@ export default function ProjectsPage() {
           <p className="helper-text text-text-secondary mt-1">
             {isAdmin
               ? "Manage all client delivery pipelines, staging environments, and client status updates."
-              : "Active projects belonging to your assigned clients."}
+              : "Active projects assigned to you."}
           </p>
         </div>
 
@@ -511,8 +553,19 @@ export default function ProjectsPage() {
       <ListFilters
         search={searchQuery}
         onSearch={setSearchQuery}
-        placeholder="Search by project, sub-project or client..."
+        placeholder="Search by project, sub task or client..."
         selects={[
+          ...(isAdmin
+            ? [
+                {
+                  label: "Filter by status",
+                  value: statusFilter,
+                  onChange: setStatusFilter,
+                  allLabel: "Active & inactive",
+                  options: STATUS_FILTER_OPTIONS,
+                },
+              ]
+            : []),
           {
             label: "Filter by stage",
             value: stageFilter,
@@ -556,7 +609,7 @@ export default function ProjectsPage() {
             return (
               <div
                 key={proj.id}
-                className="p-4 sm:p-6 rounded-card bg-white border border-border hover:shadow-md transition shadow-sm space-y-4 sm:space-y-5 flex flex-col justify-between"
+                className={`p-4 sm:p-6 rounded-card border border-border hover:shadow-md transition shadow-sm space-y-4 sm:space-y-5 flex flex-col justify-between ${isShownElsewhere(proj) ? "bg-white" : "bg-slate-100"}`}
               >
                 <div className="space-y-4">
                   {/* Top Bar: Name, Client, Stage, and Admin Actions */}
@@ -573,11 +626,15 @@ export default function ProjectsPage() {
                           </span>
                         </p>
                       )}
+                      {proj.client?.isActive === false && (
+                        <p className="text-[11px] text-amber-700 mt-0.5">Client is inactive, so this project is hidden everywhere else.</p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 self-start">
                       {isAdmin ? (
                         <>
+                          <StatusSelect name={proj.name} isActive={proj.isActive} onChange={(active) => handleStatusChange(proj.id, active)} />
                           <select
                             value={proj.stage}
                             onChange={(e) =>
@@ -655,26 +712,35 @@ export default function ProjectsPage() {
                       </a>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        useChatStore.getState().setActiveConvId(proj.id);
-                        useChatStore.getState().setIsOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-primary border border-blue-200 hover:bg-blue-100 transition flex items-center gap-1.5 btn-text cursor-pointer"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                      <span>Project Chat</span>
-                    </button>
+                    {isShownElsewhere(proj) && (
+                      <button
+                        type="button"
+                        data-testid={`project-chat-${proj.id}`}
+                        onClick={() => useChatStore.getState().openProjectChat(proj.id)}
+                        title="Open this project's chat"
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 text-primary border border-blue-200 hover:bg-blue-100 transition flex items-center gap-1.5 btn-text cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Project Chat</span>
+                        {(unreadCounts[proj.id] || 0) > 0 && (
+                          <span
+                            className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center"
+                            title={`${unreadCounts[proj.id]} unread message${unreadCounts[proj.id] === 1 ? "" : "s"}`}
+                          >
+                            {unreadCounts[proj.id] > 99 ? "99+" : unreadCounts[proj.id]}
+                          </span>
+                        )}
+                      </button>
+                    )}
                   </div>
 
-                  {/* Sub-Projects Section */}
+                  {/* Sub Tasks Section */}
                   <div className="pt-3 border-t border-border space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <FolderTree className="w-4 h-4 text-primary" />
                         <span className="label-text uppercase font-semibold text-text-secondary">
-                          Sub-Projects
+                          Sub Tasks
                         </span>
                         <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-text-secondary border border-border font-semibold">
                           {proj.subProjects?.length || 0}
@@ -690,7 +756,7 @@ export default function ProjectsPage() {
                           className="text-xs text-primary hover:text-primary-hover font-semibold flex items-center gap-1 hover:underline cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>Add Sub-Project</span>
+                          <span>Add Sub Task</span>
                         </button>
                       )}
                     </div>
@@ -717,6 +783,13 @@ export default function ProjectsPage() {
                                   <div className="flex items-center gap-2 flex-wrap min-w-0">
                                     <span className="font-semibold text-text-primary text-xs truncate">
                                       {sub.name}
+                                    </span>
+                                    <span
+                                      className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-text-secondary whitespace-nowrap"
+                                      title={isAdmin ? "Time tracked by the team on this sub task" : "Your time on this sub task"}
+                                    >
+                                      <Clock className="w-3 h-3" />
+                                      {formatDuration(sub.trackedSeconds || 0)}
                                     </span>
                                   </div>
 
@@ -745,7 +818,7 @@ export default function ProjectsPage() {
                                         <button
                                           type="button"
                                           onClick={() => handleOpenEditSubProject(proj, sub)}
-                                          title="Edit Sub-Project"
+                                          title="Edit Sub Task"
                                           className="p-1 rounded text-slate-400 hover:text-primary hover:bg-white transition cursor-pointer"
                                         >
                                           <Pencil className="w-3.5 h-3.5" />
@@ -759,7 +832,7 @@ export default function ProjectsPage() {
                                               projectId: proj.id,
                                             })
                                           }
-                                          title="Delete Sub-Project"
+                                          title="Delete Sub Task"
                                           className="p-1 rounded text-slate-400 hover:text-error hover:bg-white transition cursor-pointer"
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -778,12 +851,17 @@ export default function ProjectsPage() {
                             );
                           })}
                         </div>
-
+                        {proj.generalSeconds > 0 && (
+                          <p className="px-3 text-[11px] text-text-secondary flex items-center justify-between gap-2">
+                            <span>General (no sub task)</span>
+                            <span className="font-mono font-semibold">{formatDuration(proj.generalSeconds)}</span>
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div className="p-3 rounded-xl bg-slate-50/70 border border-dashed border-border text-center">
                         <span className="helper-text text-text-secondary italic">
-                          No sub-projects created yet.
+                          No sub tasks created yet.
                         </span>
                       </div>
                     )}
@@ -818,7 +896,9 @@ export default function ProjectsPage() {
                 {/* Bottom Action: Post Status Update */}
                 <div className="pt-3 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="helper-text text-text-secondary">
-                    {proj._count?.timeEntries || 0} time entries logged
+                    {isAdmin ? "Total time" : "Your time"}:{" "}
+                    <strong className="font-mono text-text-primary">{formatDuration(proj.trackedSeconds || 0)}</strong>
+                    {isAdmin && ` · ${proj._count?.timeEntries || 0} entries`}
                   </span>
                   <button
                     onClick={() => {
@@ -881,7 +961,10 @@ export default function ProjectsPage() {
                 <select
                   required
                   value={newClientId}
-                  onChange={(e) => setNewClientId(e.target.value)}
+                  onChange={(e) => {
+                    setNewClientId(e.target.value);
+                    setNewTeamIds([]);
+                  }}
                   className="form-input body-text"
                 >
                   <option value="" disabled>Select Client Portfolio</option>
@@ -963,6 +1046,8 @@ export default function ProjectsPage() {
                 </div>
               </div>
 
+              <ProjectTeamPicker employees={employees} clientId={newClientId} value={newTeamIds} onChange={setNewTeamIds} />
+
               <div className="flex justify-end gap-3 pt-3">
                 <button
                   type="button"
@@ -1026,9 +1111,17 @@ export default function ProjectsPage() {
                 <select
                   required
                   value={editClientId}
-                  onChange={(e) => setEditClientId(e.target.value)}
+                  onChange={(e) => {
+                    setEditClientId(e.target.value);
+                    // Moving to another client: the new client's own team applies
+                    setEditTeamIds(projectTeamIds(employees, e.target.value, projectToEdit.id));
+                  }}
                   className="form-input body-text"
                 >
+                  {/* The current client may be inactive and missing from the list */}
+                  {projectToEdit.client && !clients.some((c) => c.id === projectToEdit.client.id) && (
+                    <option value={projectToEdit.client.id}>{projectToEdit.client.name} (Inactive)</option>
+                  )}
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} {c.company ? `(${c.company})` : ""}
@@ -1106,6 +1199,12 @@ export default function ProjectsPage() {
                   />
                 </div>
               </div>
+
+              {clients.some((c) => c.id === editClientId) ? (
+                <ProjectTeamPicker employees={employees} clientId={editClientId} value={editTeamIds} onChange={setEditTeamIds} />
+              ) : (
+                <p className="helper-text text-text-secondary">This client is inactive. Make it active to change the project team.</p>
+              )}
 
               <div className="flex justify-end gap-3 pt-3">
                 <button
@@ -1292,7 +1391,7 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {/* Create / Edit Sub-Project Modal */}
+      {/* Create / Edit Sub Task Modal */}
       {subProjectModalOpen && targetParentProject && (
         <div
           className="modal-backdrop"
@@ -1311,7 +1410,7 @@ export default function ProjectsPage() {
                 </div>
                 <div>
                   <h3 className="card-title text-text-primary">
-                    {subProjectToEdit ? "Edit Sub-Project" : "Add Sub-Project"}
+                    {subProjectToEdit ? "Edit Sub Task" : "Add Sub Task"}
                   </h3>
                   <p className="helper-text text-text-secondary truncate max-w-[260px]">
                     Project: <strong className="text-text-primary">{targetParentProject.name}</strong>
@@ -1338,7 +1437,7 @@ export default function ProjectsPage() {
 
               <div>
                 <label className="block label-text text-text-primary font-medium mb-1.5">
-                  Sub-Project Name *
+                  Sub Task Name *
                 </label>
                 <input
                   type="text"
@@ -1402,7 +1501,7 @@ export default function ProjectsPage() {
                   className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white btn-text shadow-sm transition cursor-pointer disabled:opacity-50"
                 >
                   {isSavingSubProject && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{subProjectToEdit ? "Update Sub-Project" : "Create Sub-Project"}</span>
+                  <span>{subProjectToEdit ? "Update Sub Task" : "Create Sub Task"}</span>
                 </button>
               </div>
             </form>
@@ -1410,7 +1509,7 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {/* Delete Sub-Project Confirmation Modal */}
+      {/* Delete Sub Task Confirmation Modal */}
       {subProjectToDelete && (
         <div
           className="modal-backdrop"
@@ -1427,7 +1526,7 @@ export default function ProjectsPage() {
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="card-title text-text-primary">Delete Sub-Project?</h3>
+                <h3 className="card-title text-text-primary">Delete Sub Task?</h3>
                 <p className="helper-text text-text-secondary">
                   Are you sure you want to delete <strong className="text-text-primary">&ldquo;{subProjectToDelete.name}&rdquo;</strong>?
                 </p>
@@ -1452,7 +1551,7 @@ export default function ProjectsPage() {
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white btn-text shadow-sm transition cursor-pointer disabled:opacity-50"
               >
                 {isDeletingSubProject && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Delete Sub-Project</span>
+                <span>Delete Sub Task</span>
               </button>
             </div>
           </div>

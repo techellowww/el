@@ -140,7 +140,7 @@ export type EmailScheduleSetting = $Result.DefaultSelection<Prisma.$EmailSchedul
 export type EmailDeliveryLog = $Result.DefaultSelection<Prisma.$EmailDeliveryLogPayload>
 /**
  * Model SubProject
- * 
+ * A sub task of a project (named "Sub Task" everywhere in the app).
  */
 export type SubProject = $Result.DefaultSelection<Prisma.$SubProjectPayload>
 
@@ -3527,6 +3527,37 @@ export namespace Prisma {
 
 
   /**
+   * Count Type ClientAssignmentCountOutputType
+   */
+
+  export type ClientAssignmentCountOutputType = {
+    projects: number
+  }
+
+  export type ClientAssignmentCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    projects?: boolean | ClientAssignmentCountOutputTypeCountProjectsArgs
+  }
+
+  // Custom InputTypes
+  /**
+   * ClientAssignmentCountOutputType without action
+   */
+  export type ClientAssignmentCountOutputTypeDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ClientAssignmentCountOutputType
+     */
+    select?: ClientAssignmentCountOutputTypeSelect<ExtArgs> | null
+  }
+
+  /**
+   * ClientAssignmentCountOutputType without action
+   */
+  export type ClientAssignmentCountOutputTypeCountProjectsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ProjectWhereInput
+  }
+
+
+  /**
    * Count Type ProjectCountOutputType
    */
 
@@ -3537,6 +3568,7 @@ export namespace Prisma {
     events: number
     messages: number
     proposals: number
+    assignments: number
   }
 
   export type ProjectCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -3546,6 +3578,7 @@ export namespace Prisma {
     events?: boolean | ProjectCountOutputTypeCountEventsArgs
     messages?: boolean | ProjectCountOutputTypeCountMessagesArgs
     proposals?: boolean | ProjectCountOutputTypeCountProposalsArgs
+    assignments?: boolean | ProjectCountOutputTypeCountAssignmentsArgs
   }
 
   // Custom InputTypes
@@ -3599,6 +3632,13 @@ export namespace Prisma {
    */
   export type ProjectCountOutputTypeCountProposalsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: ProposalWhereInput
+  }
+
+  /**
+   * ProjectCountOutputType without action
+   */
+  export type ProjectCountOutputTypeCountAssignmentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ClientAssignmentWhereInput
   }
 
 
@@ -3780,6 +3820,37 @@ export namespace Prisma {
    * InvoiceCountOutputType without action
    */
   export type InvoiceCountOutputTypeCountTimeEntriesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TimeEntryWhereInput
+  }
+
+
+  /**
+   * Count Type SubProjectCountOutputType
+   */
+
+  export type SubProjectCountOutputType = {
+    timeEntries: number
+  }
+
+  export type SubProjectCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    timeEntries?: boolean | SubProjectCountOutputTypeCountTimeEntriesArgs
+  }
+
+  // Custom InputTypes
+  /**
+   * SubProjectCountOutputType without action
+   */
+  export type SubProjectCountOutputTypeDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the SubProjectCountOutputType
+     */
+    select?: SubProjectCountOutputTypeSelect<ExtArgs> | null
+  }
+
+  /**
+   * SubProjectCountOutputType without action
+   */
+  export type SubProjectCountOutputTypeCountTimeEntriesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: TimeEntryWhereInput
   }
 
@@ -5427,6 +5498,7 @@ export namespace Prisma {
     employeeId: string | null
     role: string | null
     isActive: boolean | null
+    canManageCalendar: boolean | null
     createdAt: Date | null
     updatedAt: Date | null
   }
@@ -5447,6 +5519,7 @@ export namespace Prisma {
     employeeId: string | null
     role: string | null
     isActive: boolean | null
+    canManageCalendar: boolean | null
     createdAt: Date | null
     updatedAt: Date | null
   }
@@ -5467,6 +5540,7 @@ export namespace Prisma {
     employeeId: number
     role: number
     isActive: number
+    canManageCalendar: number
     createdAt: number
     updatedAt: number
     _all: number
@@ -5489,6 +5563,7 @@ export namespace Prisma {
     employeeId?: true
     role?: true
     isActive?: true
+    canManageCalendar?: true
     createdAt?: true
     updatedAt?: true
   }
@@ -5509,6 +5584,7 @@ export namespace Prisma {
     employeeId?: true
     role?: true
     isActive?: true
+    canManageCalendar?: true
     createdAt?: true
     updatedAt?: true
   }
@@ -5529,6 +5605,7 @@ export namespace Prisma {
     employeeId?: true
     role?: true
     isActive?: true
+    canManageCalendar?: true
     createdAt?: true
     updatedAt?: true
     _all?: true
@@ -5622,6 +5699,7 @@ export namespace Prisma {
     employeeId: string | null
     role: string
     isActive: boolean
+    canManageCalendar: boolean
     createdAt: Date
     updatedAt: Date
     _count: UserCountAggregateOutputType | null
@@ -5659,6 +5737,7 @@ export namespace Prisma {
     employeeId?: boolean
     role?: boolean
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -5690,6 +5769,7 @@ export namespace Prisma {
     employeeId?: boolean
     role?: boolean
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -5711,6 +5791,7 @@ export namespace Prisma {
     employeeId?: boolean
     role?: boolean
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -5732,11 +5813,12 @@ export namespace Prisma {
     employeeId?: boolean
     role?: boolean
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type UserOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "email" | "passwordHash" | "name" | "displayName" | "title" | "phone" | "avatarUrl" | "timezone" | "bio" | "department" | "employeeId" | "role" | "isActive" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
+  export type UserOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "email" | "passwordHash" | "name" | "displayName" | "title" | "phone" | "avatarUrl" | "timezone" | "bio" | "department" | "employeeId" | "role" | "isActive" | "canManageCalendar" | "createdAt" | "updatedAt", ExtArgs["result"]["user"]>
   export type UserInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     assignedClients?: boolean | User$assignedClientsArgs<ExtArgs>
@@ -5787,6 +5869,7 @@ export namespace Prisma {
       employeeId: string | null
       role: string
       isActive: boolean
+      canManageCalendar: boolean
       createdAt: Date
       updatedAt: Date
     }, ExtArgs["result"]["user"]>
@@ -6237,6 +6320,7 @@ export namespace Prisma {
     readonly employeeId: FieldRef<"User", 'String'>
     readonly role: FieldRef<"User", 'String'>
     readonly isActive: FieldRef<"User", 'Boolean'>
+    readonly canManageCalendar: FieldRef<"User", 'Boolean'>
     readonly createdAt: FieldRef<"User", 'DateTime'>
     readonly updatedAt: FieldRef<"User", 'DateTime'>
   }
@@ -6887,6 +6971,7 @@ export namespace Prisma {
     email: string | null
     phone: string | null
     notes: string | null
+    isActive: boolean | null
     portalTokenHash: string | null
     portalTokenExpiresAt: Date | null
     createdAt: Date | null
@@ -6901,6 +6986,7 @@ export namespace Prisma {
     email: string | null
     phone: string | null
     notes: string | null
+    isActive: boolean | null
     portalTokenHash: string | null
     portalTokenExpiresAt: Date | null
     createdAt: Date | null
@@ -6915,6 +7001,7 @@ export namespace Prisma {
     email: number
     phone: number
     notes: number
+    isActive: number
     portalTokenHash: number
     portalTokenExpiresAt: number
     createdAt: number
@@ -6931,6 +7018,7 @@ export namespace Prisma {
     email?: true
     phone?: true
     notes?: true
+    isActive?: true
     portalTokenHash?: true
     portalTokenExpiresAt?: true
     createdAt?: true
@@ -6945,6 +7033,7 @@ export namespace Prisma {
     email?: true
     phone?: true
     notes?: true
+    isActive?: true
     portalTokenHash?: true
     portalTokenExpiresAt?: true
     createdAt?: true
@@ -6959,6 +7048,7 @@ export namespace Prisma {
     email?: true
     phone?: true
     notes?: true
+    isActive?: true
     portalTokenHash?: true
     portalTokenExpiresAt?: true
     createdAt?: true
@@ -7046,6 +7136,7 @@ export namespace Prisma {
     email: string
     phone: string | null
     notes: string | null
+    isActive: boolean
     portalTokenHash: string | null
     portalTokenExpiresAt: Date | null
     createdAt: Date
@@ -7077,6 +7168,7 @@ export namespace Prisma {
     email?: boolean
     phone?: boolean
     notes?: boolean
+    isActive?: boolean
     portalTokenHash?: boolean
     portalTokenExpiresAt?: boolean
     createdAt?: boolean
@@ -7101,6 +7193,7 @@ export namespace Prisma {
     email?: boolean
     phone?: boolean
     notes?: boolean
+    isActive?: boolean
     portalTokenHash?: boolean
     portalTokenExpiresAt?: boolean
     createdAt?: boolean
@@ -7116,6 +7209,7 @@ export namespace Prisma {
     email?: boolean
     phone?: boolean
     notes?: boolean
+    isActive?: boolean
     portalTokenHash?: boolean
     portalTokenExpiresAt?: boolean
     createdAt?: boolean
@@ -7131,13 +7225,14 @@ export namespace Prisma {
     email?: boolean
     phone?: boolean
     notes?: boolean
+    isActive?: boolean
     portalTokenHash?: boolean
     portalTokenExpiresAt?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type ClientOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "name" | "company" | "email" | "phone" | "notes" | "portalTokenHash" | "portalTokenExpiresAt" | "createdAt" | "updatedAt", ExtArgs["result"]["client"]>
+  export type ClientOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "name" | "company" | "email" | "phone" | "notes" | "isActive" | "portalTokenHash" | "portalTokenExpiresAt" | "createdAt" | "updatedAt", ExtArgs["result"]["client"]>
   export type ClientInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     assignments?: boolean | Client$assignmentsArgs<ExtArgs>
@@ -7178,6 +7273,7 @@ export namespace Prisma {
       email: string
       phone: string | null
       notes: string | null
+      isActive: boolean
       portalTokenHash: string | null
       portalTokenExpiresAt: Date | null
       createdAt: Date
@@ -7621,6 +7717,7 @@ export namespace Prisma {
     readonly email: FieldRef<"Client", 'String'>
     readonly phone: FieldRef<"Client", 'String'>
     readonly notes: FieldRef<"Client", 'String'>
+    readonly isActive: FieldRef<"Client", 'Boolean'>
     readonly portalTokenHash: FieldRef<"Client", 'String'>
     readonly portalTokenExpiresAt: FieldRef<"Client", 'DateTime'>
     readonly createdAt: FieldRef<"Client", 'DateTime'>
@@ -8247,6 +8344,7 @@ export namespace Prisma {
     clientId: string | null
     userId: string | null
     assignedAt: Date | null
+    allProjects: boolean | null
   }
 
   export type ClientAssignmentMaxAggregateOutputType = {
@@ -8255,6 +8353,7 @@ export namespace Prisma {
     clientId: string | null
     userId: string | null
     assignedAt: Date | null
+    allProjects: boolean | null
   }
 
   export type ClientAssignmentCountAggregateOutputType = {
@@ -8263,6 +8362,7 @@ export namespace Prisma {
     clientId: number
     userId: number
     assignedAt: number
+    allProjects: number
     _all: number
   }
 
@@ -8273,6 +8373,7 @@ export namespace Prisma {
     clientId?: true
     userId?: true
     assignedAt?: true
+    allProjects?: true
   }
 
   export type ClientAssignmentMaxAggregateInputType = {
@@ -8281,6 +8382,7 @@ export namespace Prisma {
     clientId?: true
     userId?: true
     assignedAt?: true
+    allProjects?: true
   }
 
   export type ClientAssignmentCountAggregateInputType = {
@@ -8289,6 +8391,7 @@ export namespace Prisma {
     clientId?: true
     userId?: true
     assignedAt?: true
+    allProjects?: true
     _all?: true
   }
 
@@ -8370,6 +8473,7 @@ export namespace Prisma {
     clientId: string
     userId: string
     assignedAt: Date
+    allProjects: boolean
     _count: ClientAssignmentCountAggregateOutputType | null
     _min: ClientAssignmentMinAggregateOutputType | null
     _max: ClientAssignmentMaxAggregateOutputType | null
@@ -8395,9 +8499,12 @@ export namespace Prisma {
     clientId?: boolean
     userId?: boolean
     assignedAt?: boolean
+    allProjects?: boolean
+    projects?: boolean | ClientAssignment$projectsArgs<ExtArgs>
     account?: boolean | AccountDefaultArgs<ExtArgs>
     client?: boolean | ClientDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
+    _count?: boolean | ClientAssignmentCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["clientAssignment"]>
 
   export type ClientAssignmentSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
@@ -8406,6 +8513,7 @@ export namespace Prisma {
     clientId?: boolean
     userId?: boolean
     assignedAt?: boolean
+    allProjects?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
     client?: boolean | ClientDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
@@ -8417,6 +8525,7 @@ export namespace Prisma {
     clientId?: boolean
     userId?: boolean
     assignedAt?: boolean
+    allProjects?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
     client?: boolean | ClientDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
@@ -8428,13 +8537,16 @@ export namespace Prisma {
     clientId?: boolean
     userId?: boolean
     assignedAt?: boolean
+    allProjects?: boolean
   }
 
-  export type ClientAssignmentOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "clientId" | "userId" | "assignedAt", ExtArgs["result"]["clientAssignment"]>
+  export type ClientAssignmentOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "clientId" | "userId" | "assignedAt" | "allProjects", ExtArgs["result"]["clientAssignment"]>
   export type ClientAssignmentInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    projects?: boolean | ClientAssignment$projectsArgs<ExtArgs>
     account?: boolean | AccountDefaultArgs<ExtArgs>
     client?: boolean | ClientDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
+    _count?: boolean | ClientAssignmentCountOutputTypeDefaultArgs<ExtArgs>
   }
   export type ClientAssignmentIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -8450,6 +8562,7 @@ export namespace Prisma {
   export type $ClientAssignmentPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     name: "ClientAssignment"
     objects: {
+      projects: Prisma.$ProjectPayload<ExtArgs>[]
       account: Prisma.$AccountPayload<ExtArgs>
       client: Prisma.$ClientPayload<ExtArgs>
       user: Prisma.$UserPayload<ExtArgs>
@@ -8460,6 +8573,7 @@ export namespace Prisma {
       clientId: string
       userId: string
       assignedAt: Date
+      allProjects: boolean
     }, ExtArgs["result"]["clientAssignment"]>
     composites: {}
   }
@@ -8854,6 +8968,7 @@ export namespace Prisma {
    */
   export interface Prisma__ClientAssignmentClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, ClientOptions = {}> extends Prisma.PrismaPromise<T> {
     readonly [Symbol.toStringTag]: "PrismaPromise"
+    projects<T extends ClientAssignment$projectsArgs<ExtArgs> = {}>(args?: Subset<T, ClientAssignment$projectsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
     account<T extends AccountDefaultArgs<ExtArgs> = {}>(args?: Subset<T, AccountDefaultArgs<ExtArgs>>): Prisma__AccountClient<$Result.GetResult<Prisma.$AccountPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | Null, Null, ExtArgs, ClientOptions>
     client<T extends ClientDefaultArgs<ExtArgs> = {}>(args?: Subset<T, ClientDefaultArgs<ExtArgs>>): Prisma__ClientClient<$Result.GetResult<Prisma.$ClientPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | Null, Null, ExtArgs, ClientOptions>
     user<T extends UserDefaultArgs<ExtArgs> = {}>(args?: Subset<T, UserDefaultArgs<ExtArgs>>): Prisma__UserClient<$Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | Null, Null, ExtArgs, ClientOptions>
@@ -8891,6 +9006,7 @@ export namespace Prisma {
     readonly clientId: FieldRef<"ClientAssignment", 'String'>
     readonly userId: FieldRef<"ClientAssignment", 'String'>
     readonly assignedAt: FieldRef<"ClientAssignment", 'DateTime'>
+    readonly allProjects: FieldRef<"ClientAssignment", 'Boolean'>
   }
     
 
@@ -9287,6 +9403,30 @@ export namespace Prisma {
   }
 
   /**
+   * ClientAssignment.projects
+   */
+  export type ClientAssignment$projectsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the Project
+     */
+    select?: ProjectSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the Project
+     */
+    omit?: ProjectOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ProjectInclude<ExtArgs> | null
+    where?: ProjectWhereInput
+    orderBy?: ProjectOrderByWithRelationInput | ProjectOrderByWithRelationInput[]
+    cursor?: ProjectWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: ProjectScalarFieldEnum | ProjectScalarFieldEnum[]
+  }
+
+  /**
    * ClientAssignment without action
    */
   export type ClientAssignmentDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -9338,6 +9478,7 @@ export namespace Prisma {
     liveUrl: string | null
     budgetHours: number | null
     hourlyRateCents: number | null
+    isActive: boolean | null
     createdAt: Date | null
     updatedAt: Date | null
   }
@@ -9353,6 +9494,7 @@ export namespace Prisma {
     liveUrl: string | null
     budgetHours: number | null
     hourlyRateCents: number | null
+    isActive: boolean | null
     createdAt: Date | null
     updatedAt: Date | null
   }
@@ -9368,6 +9510,7 @@ export namespace Prisma {
     liveUrl: number
     budgetHours: number
     hourlyRateCents: number
+    isActive: number
     createdAt: number
     updatedAt: number
     _all: number
@@ -9395,6 +9538,7 @@ export namespace Prisma {
     liveUrl?: true
     budgetHours?: true
     hourlyRateCents?: true
+    isActive?: true
     createdAt?: true
     updatedAt?: true
   }
@@ -9410,6 +9554,7 @@ export namespace Prisma {
     liveUrl?: true
     budgetHours?: true
     hourlyRateCents?: true
+    isActive?: true
     createdAt?: true
     updatedAt?: true
   }
@@ -9425,6 +9570,7 @@ export namespace Prisma {
     liveUrl?: true
     budgetHours?: true
     hourlyRateCents?: true
+    isActive?: true
     createdAt?: true
     updatedAt?: true
     _all?: true
@@ -9527,6 +9673,7 @@ export namespace Prisma {
     liveUrl: string | null
     budgetHours: number | null
     hourlyRateCents: number | null
+    isActive: boolean
     createdAt: Date
     updatedAt: Date
     _count: ProjectCountAggregateOutputType | null
@@ -9561,6 +9708,7 @@ export namespace Prisma {
     liveUrl?: boolean
     budgetHours?: boolean
     hourlyRateCents?: boolean
+    isActive?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -9571,6 +9719,7 @@ export namespace Prisma {
     events?: boolean | Project$eventsArgs<ExtArgs>
     messages?: boolean | Project$messagesArgs<ExtArgs>
     proposals?: boolean | Project$proposalsArgs<ExtArgs>
+    assignments?: boolean | Project$assignmentsArgs<ExtArgs>
     _count?: boolean | ProjectCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["project"]>
 
@@ -9585,6 +9734,7 @@ export namespace Prisma {
     liveUrl?: boolean
     budgetHours?: boolean
     hourlyRateCents?: boolean
+    isActive?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -9602,6 +9752,7 @@ export namespace Prisma {
     liveUrl?: boolean
     budgetHours?: boolean
     hourlyRateCents?: boolean
+    isActive?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
@@ -9619,11 +9770,12 @@ export namespace Prisma {
     liveUrl?: boolean
     budgetHours?: boolean
     hourlyRateCents?: boolean
+    isActive?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type ProjectOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "clientId" | "name" | "description" | "stage" | "stagingUrl" | "liveUrl" | "budgetHours" | "hourlyRateCents" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
+  export type ProjectOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "clientId" | "name" | "description" | "stage" | "stagingUrl" | "liveUrl" | "budgetHours" | "hourlyRateCents" | "isActive" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
   export type ProjectInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     client?: boolean | ClientDefaultArgs<ExtArgs>
@@ -9633,6 +9785,7 @@ export namespace Prisma {
     events?: boolean | Project$eventsArgs<ExtArgs>
     messages?: boolean | Project$messagesArgs<ExtArgs>
     proposals?: boolean | Project$proposalsArgs<ExtArgs>
+    assignments?: boolean | Project$assignmentsArgs<ExtArgs>
     _count?: boolean | ProjectCountOutputTypeDefaultArgs<ExtArgs>
   }
   export type ProjectIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -9655,6 +9808,7 @@ export namespace Prisma {
       events: Prisma.$EventPayload<ExtArgs>[]
       messages: Prisma.$MessagePayload<ExtArgs>[]
       proposals: Prisma.$ProposalPayload<ExtArgs>[]
+      assignments: Prisma.$ClientAssignmentPayload<ExtArgs>[]
     }
     scalars: $Extensions.GetPayloadResult<{
       id: string
@@ -9667,6 +9821,7 @@ export namespace Prisma {
       liveUrl: string | null
       budgetHours: number | null
       hourlyRateCents: number | null
+      isActive: boolean
       createdAt: Date
       updatedAt: Date
     }, ExtArgs["result"]["project"]>
@@ -10071,6 +10226,7 @@ export namespace Prisma {
     events<T extends Project$eventsArgs<ExtArgs> = {}>(args?: Subset<T, Project$eventsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$EventPayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
     messages<T extends Project$messagesArgs<ExtArgs> = {}>(args?: Subset<T, Project$messagesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$MessagePayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
     proposals<T extends Project$proposalsArgs<ExtArgs> = {}>(args?: Subset<T, Project$proposalsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ProposalPayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
+    assignments<T extends Project$assignmentsArgs<ExtArgs> = {}>(args?: Subset<T, Project$assignmentsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ClientAssignmentPayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -10110,6 +10266,7 @@ export namespace Prisma {
     readonly liveUrl: FieldRef<"Project", 'String'>
     readonly budgetHours: FieldRef<"Project", 'Float'>
     readonly hourlyRateCents: FieldRef<"Project", 'Int'>
+    readonly isActive: FieldRef<"Project", 'Boolean'>
     readonly createdAt: FieldRef<"Project", 'DateTime'>
     readonly updatedAt: FieldRef<"Project", 'DateTime'>
   }
@@ -10649,6 +10806,30 @@ export namespace Prisma {
     take?: number
     skip?: number
     distinct?: ProposalScalarFieldEnum | ProposalScalarFieldEnum[]
+  }
+
+  /**
+   * Project.assignments
+   */
+  export type Project$assignmentsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ClientAssignment
+     */
+    select?: ClientAssignmentSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ClientAssignment
+     */
+    omit?: ClientAssignmentOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ClientAssignmentInclude<ExtArgs> | null
+    where?: ClientAssignmentWhereInput
+    orderBy?: ClientAssignmentOrderByWithRelationInput | ClientAssignmentOrderByWithRelationInput[]
+    cursor?: ClientAssignmentWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: ClientAssignmentScalarFieldEnum | ClientAssignmentScalarFieldEnum[]
   }
 
   /**
@@ -11829,6 +12010,7 @@ export namespace Prisma {
     accountId: string | null
     userId: string | null
     projectId: string | null
+    subProjectId: string | null
     clientId: string | null
     description: string | null
     deviceId: string | null
@@ -11850,6 +12032,7 @@ export namespace Prisma {
     accountId: string | null
     userId: string | null
     projectId: string | null
+    subProjectId: string | null
     clientId: string | null
     description: string | null
     deviceId: string | null
@@ -11871,6 +12054,7 @@ export namespace Prisma {
     accountId: number
     userId: number
     projectId: number
+    subProjectId: number
     clientId: number
     description: number
     deviceId: number
@@ -11904,6 +12088,7 @@ export namespace Prisma {
     accountId?: true
     userId?: true
     projectId?: true
+    subProjectId?: true
     clientId?: true
     description?: true
     deviceId?: true
@@ -11925,6 +12110,7 @@ export namespace Prisma {
     accountId?: true
     userId?: true
     projectId?: true
+    subProjectId?: true
     clientId?: true
     description?: true
     deviceId?: true
@@ -11946,6 +12132,7 @@ export namespace Prisma {
     accountId?: true
     userId?: true
     projectId?: true
+    subProjectId?: true
     clientId?: true
     description?: true
     deviceId?: true
@@ -12054,6 +12241,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId: string | null
     clientId: string | null
     description: string | null
     deviceId: string | null
@@ -12094,6 +12282,7 @@ export namespace Prisma {
     accountId?: boolean
     userId?: boolean
     projectId?: boolean
+    subProjectId?: boolean
     clientId?: boolean
     description?: boolean
     deviceId?: boolean
@@ -12111,6 +12300,7 @@ export namespace Prisma {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
     project?: boolean | ProjectDefaultArgs<ExtArgs>
+    subProject?: boolean | TimeEntry$subProjectArgs<ExtArgs>
     client?: boolean | TimeEntry$clientArgs<ExtArgs>
     invoice?: boolean | TimeEntry$invoiceArgs<ExtArgs>
     invoiceItems?: boolean | TimeEntry$invoiceItemsArgs<ExtArgs>
@@ -12123,6 +12313,7 @@ export namespace Prisma {
     accountId?: boolean
     userId?: boolean
     projectId?: boolean
+    subProjectId?: boolean
     clientId?: boolean
     description?: boolean
     deviceId?: boolean
@@ -12140,6 +12331,7 @@ export namespace Prisma {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
     project?: boolean | ProjectDefaultArgs<ExtArgs>
+    subProject?: boolean | TimeEntry$subProjectArgs<ExtArgs>
     client?: boolean | TimeEntry$clientArgs<ExtArgs>
     invoice?: boolean | TimeEntry$invoiceArgs<ExtArgs>
   }, ExtArgs["result"]["timeEntry"]>
@@ -12149,6 +12341,7 @@ export namespace Prisma {
     accountId?: boolean
     userId?: boolean
     projectId?: boolean
+    subProjectId?: boolean
     clientId?: boolean
     description?: boolean
     deviceId?: boolean
@@ -12166,6 +12359,7 @@ export namespace Prisma {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
     project?: boolean | ProjectDefaultArgs<ExtArgs>
+    subProject?: boolean | TimeEntry$subProjectArgs<ExtArgs>
     client?: boolean | TimeEntry$clientArgs<ExtArgs>
     invoice?: boolean | TimeEntry$invoiceArgs<ExtArgs>
   }, ExtArgs["result"]["timeEntry"]>
@@ -12175,6 +12369,7 @@ export namespace Prisma {
     accountId?: boolean
     userId?: boolean
     projectId?: boolean
+    subProjectId?: boolean
     clientId?: boolean
     description?: boolean
     deviceId?: boolean
@@ -12191,11 +12386,12 @@ export namespace Prisma {
     updatedAt?: boolean
   }
 
-  export type TimeEntryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "userId" | "projectId" | "clientId" | "description" | "deviceId" | "lastActivityAt" | "startedAt" | "stoppedAt" | "durationSeconds" | "isRunning" | "pausedAt" | "pausedSeconds" | "isLocked" | "invoiceId" | "createdAt" | "updatedAt", ExtArgs["result"]["timeEntry"]>
+  export type TimeEntryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "accountId" | "userId" | "projectId" | "subProjectId" | "clientId" | "description" | "deviceId" | "lastActivityAt" | "startedAt" | "stoppedAt" | "durationSeconds" | "isRunning" | "pausedAt" | "pausedSeconds" | "isLocked" | "invoiceId" | "createdAt" | "updatedAt", ExtArgs["result"]["timeEntry"]>
   export type TimeEntryInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
     project?: boolean | ProjectDefaultArgs<ExtArgs>
+    subProject?: boolean | TimeEntry$subProjectArgs<ExtArgs>
     client?: boolean | TimeEntry$clientArgs<ExtArgs>
     invoice?: boolean | TimeEntry$invoiceArgs<ExtArgs>
     invoiceItems?: boolean | TimeEntry$invoiceItemsArgs<ExtArgs>
@@ -12206,6 +12402,7 @@ export namespace Prisma {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
     project?: boolean | ProjectDefaultArgs<ExtArgs>
+    subProject?: boolean | TimeEntry$subProjectArgs<ExtArgs>
     client?: boolean | TimeEntry$clientArgs<ExtArgs>
     invoice?: boolean | TimeEntry$invoiceArgs<ExtArgs>
   }
@@ -12213,6 +12410,7 @@ export namespace Prisma {
     account?: boolean | AccountDefaultArgs<ExtArgs>
     user?: boolean | UserDefaultArgs<ExtArgs>
     project?: boolean | ProjectDefaultArgs<ExtArgs>
+    subProject?: boolean | TimeEntry$subProjectArgs<ExtArgs>
     client?: boolean | TimeEntry$clientArgs<ExtArgs>
     invoice?: boolean | TimeEntry$invoiceArgs<ExtArgs>
   }
@@ -12223,6 +12421,7 @@ export namespace Prisma {
       account: Prisma.$AccountPayload<ExtArgs>
       user: Prisma.$UserPayload<ExtArgs>
       project: Prisma.$ProjectPayload<ExtArgs>
+      subProject: Prisma.$SubProjectPayload<ExtArgs> | null
       client: Prisma.$ClientPayload<ExtArgs> | null
       invoice: Prisma.$InvoicePayload<ExtArgs> | null
       invoiceItems: Prisma.$InvoiceItemPayload<ExtArgs>[]
@@ -12233,6 +12432,7 @@ export namespace Prisma {
       accountId: string
       userId: string
       projectId: string
+      subProjectId: string | null
       clientId: string | null
       description: string | null
       deviceId: string | null
@@ -12644,6 +12844,7 @@ export namespace Prisma {
     account<T extends AccountDefaultArgs<ExtArgs> = {}>(args?: Subset<T, AccountDefaultArgs<ExtArgs>>): Prisma__AccountClient<$Result.GetResult<Prisma.$AccountPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | Null, Null, ExtArgs, ClientOptions>
     user<T extends UserDefaultArgs<ExtArgs> = {}>(args?: Subset<T, UserDefaultArgs<ExtArgs>>): Prisma__UserClient<$Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | Null, Null, ExtArgs, ClientOptions>
     project<T extends ProjectDefaultArgs<ExtArgs> = {}>(args?: Subset<T, ProjectDefaultArgs<ExtArgs>>): Prisma__ProjectClient<$Result.GetResult<Prisma.$ProjectPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | Null, Null, ExtArgs, ClientOptions>
+    subProject<T extends TimeEntry$subProjectArgs<ExtArgs> = {}>(args?: Subset<T, TimeEntry$subProjectArgs<ExtArgs>>): Prisma__SubProjectClient<$Result.GetResult<Prisma.$SubProjectPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | null, null, ExtArgs, ClientOptions>
     client<T extends TimeEntry$clientArgs<ExtArgs> = {}>(args?: Subset<T, TimeEntry$clientArgs<ExtArgs>>): Prisma__ClientClient<$Result.GetResult<Prisma.$ClientPayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | null, null, ExtArgs, ClientOptions>
     invoice<T extends TimeEntry$invoiceArgs<ExtArgs> = {}>(args?: Subset<T, TimeEntry$invoiceArgs<ExtArgs>>): Prisma__InvoiceClient<$Result.GetResult<Prisma.$InvoicePayload<ExtArgs>, T, "findUniqueOrThrow", ClientOptions> | null, null, ExtArgs, ClientOptions>
     invoiceItems<T extends TimeEntry$invoiceItemsArgs<ExtArgs> = {}>(args?: Subset<T, TimeEntry$invoiceItemsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$InvoiceItemPayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
@@ -12681,6 +12882,7 @@ export namespace Prisma {
     readonly accountId: FieldRef<"TimeEntry", 'String'>
     readonly userId: FieldRef<"TimeEntry", 'String'>
     readonly projectId: FieldRef<"TimeEntry", 'String'>
+    readonly subProjectId: FieldRef<"TimeEntry", 'String'>
     readonly clientId: FieldRef<"TimeEntry", 'String'>
     readonly description: FieldRef<"TimeEntry", 'String'>
     readonly deviceId: FieldRef<"TimeEntry", 'String'>
@@ -13088,6 +13290,25 @@ export namespace Prisma {
      * Limit how many TimeEntries to delete.
      */
     limit?: number
+  }
+
+  /**
+   * TimeEntry.subProject
+   */
+  export type TimeEntry$subProjectArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the SubProject
+     */
+    select?: SubProjectSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the SubProject
+     */
+    omit?: SubProjectOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    where?: SubProjectWhereInput
   }
 
   /**
@@ -34693,6 +34914,8 @@ export namespace Prisma {
     budgetHours?: boolean
     createdAt?: boolean
     updatedAt?: boolean
+    timeEntries?: boolean | SubProject$timeEntriesArgs<ExtArgs>
+    _count?: boolean | SubProjectCountOutputTypeDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["subProject"]>
 
   export type SubProjectSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
@@ -34732,10 +34955,18 @@ export namespace Prisma {
   }
 
   export type SubProjectOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "projectId" | "accountId" | "name" | "description" | "stage" | "budgetHours" | "createdAt" | "updatedAt", ExtArgs["result"]["subProject"]>
+  export type SubProjectInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    timeEntries?: boolean | SubProject$timeEntriesArgs<ExtArgs>
+    _count?: boolean | SubProjectCountOutputTypeDefaultArgs<ExtArgs>
+  }
+  export type SubProjectIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {}
+  export type SubProjectIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {}
 
   export type $SubProjectPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     name: "SubProject"
-    objects: {}
+    objects: {
+      timeEntries: Prisma.$TimeEntryPayload<ExtArgs>[]
+    }
     scalars: $Extensions.GetPayloadResult<{
       id: string
       projectId: string
@@ -35140,6 +35371,7 @@ export namespace Prisma {
    */
   export interface Prisma__SubProjectClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, ClientOptions = {}> extends Prisma.PrismaPromise<T> {
     readonly [Symbol.toStringTag]: "PrismaPromise"
+    timeEntries<T extends SubProject$timeEntriesArgs<ExtArgs> = {}>(args?: Subset<T, SubProject$timeEntriesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TimeEntryPayload<ExtArgs>, T, "findMany", ClientOptions> | Null>
     /**
      * Attaches callbacks for the resolution and/or rejection of the Promise.
      * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -35195,6 +35427,10 @@ export namespace Prisma {
      */
     omit?: SubProjectOmit<ExtArgs> | null
     /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    /**
      * Filter, which SubProject to fetch.
      */
     where: SubProjectWhereUniqueInput
@@ -35213,6 +35449,10 @@ export namespace Prisma {
      */
     omit?: SubProjectOmit<ExtArgs> | null
     /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    /**
      * Filter, which SubProject to fetch.
      */
     where: SubProjectWhereUniqueInput
@@ -35230,6 +35470,10 @@ export namespace Prisma {
      * Omit specific fields from the SubProject
      */
     omit?: SubProjectOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
     /**
      * Filter, which SubProject to fetch.
      */
@@ -35279,6 +35523,10 @@ export namespace Prisma {
      */
     omit?: SubProjectOmit<ExtArgs> | null
     /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    /**
      * Filter, which SubProject to fetch.
      */
     where?: SubProjectWhereInput
@@ -35327,6 +35575,10 @@ export namespace Prisma {
      */
     omit?: SubProjectOmit<ExtArgs> | null
     /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    /**
      * Filter, which SubProjects to fetch.
      */
     where?: SubProjectWhereInput
@@ -35369,6 +35621,10 @@ export namespace Prisma {
      * Omit specific fields from the SubProject
      */
     omit?: SubProjectOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
     /**
      * The data needed to create a SubProject.
      */
@@ -35417,6 +35673,10 @@ export namespace Prisma {
      * Omit specific fields from the SubProject
      */
     omit?: SubProjectOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
     /**
      * The data needed to update a SubProject.
      */
@@ -35484,6 +35744,10 @@ export namespace Prisma {
      */
     omit?: SubProjectOmit<ExtArgs> | null
     /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    /**
      * The filter to search for the SubProject to update in case it exists.
      */
     where: SubProjectWhereUniqueInput
@@ -35510,6 +35774,10 @@ export namespace Prisma {
      */
     omit?: SubProjectOmit<ExtArgs> | null
     /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
+    /**
      * Filter which SubProject to delete.
      */
     where: SubProjectWhereUniqueInput
@@ -35530,6 +35798,30 @@ export namespace Prisma {
   }
 
   /**
+   * SubProject.timeEntries
+   */
+  export type SubProject$timeEntriesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TimeEntry
+     */
+    select?: TimeEntrySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TimeEntry
+     */
+    omit?: TimeEntryOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: TimeEntryInclude<ExtArgs> | null
+    where?: TimeEntryWhereInput
+    orderBy?: TimeEntryOrderByWithRelationInput | TimeEntryOrderByWithRelationInput[]
+    cursor?: TimeEntryWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: TimeEntryScalarFieldEnum | TimeEntryScalarFieldEnum[]
+  }
+
+  /**
    * SubProject without action
    */
   export type SubProjectDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -35541,6 +35833,10 @@ export namespace Prisma {
      * Omit specific fields from the SubProject
      */
     omit?: SubProjectOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: SubProjectInclude<ExtArgs> | null
   }
 
 
@@ -35588,6 +35884,7 @@ export namespace Prisma {
     employeeId: 'employeeId',
     role: 'role',
     isActive: 'isActive',
+    canManageCalendar: 'canManageCalendar',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
   };
@@ -35603,6 +35900,7 @@ export namespace Prisma {
     email: 'email',
     phone: 'phone',
     notes: 'notes',
+    isActive: 'isActive',
     portalTokenHash: 'portalTokenHash',
     portalTokenExpiresAt: 'portalTokenExpiresAt',
     createdAt: 'createdAt',
@@ -35617,7 +35915,8 @@ export namespace Prisma {
     accountId: 'accountId',
     clientId: 'clientId',
     userId: 'userId',
-    assignedAt: 'assignedAt'
+    assignedAt: 'assignedAt',
+    allProjects: 'allProjects'
   };
 
   export type ClientAssignmentScalarFieldEnum = (typeof ClientAssignmentScalarFieldEnum)[keyof typeof ClientAssignmentScalarFieldEnum]
@@ -35634,6 +35933,7 @@ export namespace Prisma {
     liveUrl: 'liveUrl',
     budgetHours: 'budgetHours',
     hourlyRateCents: 'hourlyRateCents',
+    isActive: 'isActive',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
   };
@@ -35660,6 +35960,7 @@ export namespace Prisma {
     accountId: 'accountId',
     userId: 'userId',
     projectId: 'projectId',
+    subProjectId: 'subProjectId',
     clientId: 'clientId',
     description: 'description',
     deviceId: 'deviceId',
@@ -36242,6 +36543,7 @@ export namespace Prisma {
     employeeId?: StringNullableFilter<"User"> | string | null
     role?: StringFilter<"User"> | string
     isActive?: BoolFilter<"User"> | boolean
+    canManageCalendar?: BoolFilter<"User"> | boolean
     createdAt?: DateTimeFilter<"User"> | Date | string
     updatedAt?: DateTimeFilter<"User"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -36272,6 +36574,7 @@ export namespace Prisma {
     employeeId?: SortOrderInput | SortOrder
     role?: SortOrder
     isActive?: SortOrder
+    canManageCalendar?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
     account?: AccountOrderByWithRelationInput
@@ -36306,6 +36609,7 @@ export namespace Prisma {
     employeeId?: StringNullableFilter<"User"> | string | null
     role?: StringFilter<"User"> | string
     isActive?: BoolFilter<"User"> | boolean
+    canManageCalendar?: BoolFilter<"User"> | boolean
     createdAt?: DateTimeFilter<"User"> | Date | string
     updatedAt?: DateTimeFilter<"User"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -36336,6 +36640,7 @@ export namespace Prisma {
     employeeId?: SortOrderInput | SortOrder
     role?: SortOrder
     isActive?: SortOrder
+    canManageCalendar?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
     _count?: UserCountOrderByAggregateInput
@@ -36362,6 +36667,7 @@ export namespace Prisma {
     employeeId?: StringNullableWithAggregatesFilter<"User"> | string | null
     role?: StringWithAggregatesFilter<"User"> | string
     isActive?: BoolWithAggregatesFilter<"User"> | boolean
+    canManageCalendar?: BoolWithAggregatesFilter<"User"> | boolean
     createdAt?: DateTimeWithAggregatesFilter<"User"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"User"> | Date | string
   }
@@ -36377,6 +36683,7 @@ export namespace Prisma {
     email?: StringFilter<"Client"> | string
     phone?: StringNullableFilter<"Client"> | string | null
     notes?: StringNullableFilter<"Client"> | string | null
+    isActive?: BoolFilter<"Client"> | boolean
     portalTokenHash?: StringNullableFilter<"Client"> | string | null
     portalTokenExpiresAt?: DateTimeNullableFilter<"Client"> | Date | string | null
     createdAt?: DateTimeFilter<"Client"> | Date | string
@@ -36400,6 +36707,7 @@ export namespace Prisma {
     email?: SortOrder
     phone?: SortOrderInput | SortOrder
     notes?: SortOrderInput | SortOrder
+    isActive?: SortOrder
     portalTokenHash?: SortOrderInput | SortOrder
     portalTokenExpiresAt?: SortOrderInput | SortOrder
     createdAt?: SortOrder
@@ -36427,6 +36735,7 @@ export namespace Prisma {
     email?: StringFilter<"Client"> | string
     phone?: StringNullableFilter<"Client"> | string | null
     notes?: StringNullableFilter<"Client"> | string | null
+    isActive?: BoolFilter<"Client"> | boolean
     portalTokenExpiresAt?: DateTimeNullableFilter<"Client"> | Date | string | null
     createdAt?: DateTimeFilter<"Client"> | Date | string
     updatedAt?: DateTimeFilter<"Client"> | Date | string
@@ -36449,6 +36758,7 @@ export namespace Prisma {
     email?: SortOrder
     phone?: SortOrderInput | SortOrder
     notes?: SortOrderInput | SortOrder
+    isActive?: SortOrder
     portalTokenHash?: SortOrderInput | SortOrder
     portalTokenExpiresAt?: SortOrderInput | SortOrder
     createdAt?: SortOrder
@@ -36469,6 +36779,7 @@ export namespace Prisma {
     email?: StringWithAggregatesFilter<"Client"> | string
     phone?: StringNullableWithAggregatesFilter<"Client"> | string | null
     notes?: StringNullableWithAggregatesFilter<"Client"> | string | null
+    isActive?: BoolWithAggregatesFilter<"Client"> | boolean
     portalTokenHash?: StringNullableWithAggregatesFilter<"Client"> | string | null
     portalTokenExpiresAt?: DateTimeNullableWithAggregatesFilter<"Client"> | Date | string | null
     createdAt?: DateTimeWithAggregatesFilter<"Client"> | Date | string
@@ -36484,6 +36795,8 @@ export namespace Prisma {
     clientId?: StringFilter<"ClientAssignment"> | string
     userId?: StringFilter<"ClientAssignment"> | string
     assignedAt?: DateTimeFilter<"ClientAssignment"> | Date | string
+    allProjects?: BoolFilter<"ClientAssignment"> | boolean
+    projects?: ProjectListRelationFilter
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
     client?: XOR<ClientScalarRelationFilter, ClientWhereInput>
     user?: XOR<UserScalarRelationFilter, UserWhereInput>
@@ -36495,6 +36808,8 @@ export namespace Prisma {
     clientId?: SortOrder
     userId?: SortOrder
     assignedAt?: SortOrder
+    allProjects?: SortOrder
+    projects?: ProjectOrderByRelationAggregateInput
     account?: AccountOrderByWithRelationInput
     client?: ClientOrderByWithRelationInput
     user?: UserOrderByWithRelationInput
@@ -36510,6 +36825,8 @@ export namespace Prisma {
     clientId?: StringFilter<"ClientAssignment"> | string
     userId?: StringFilter<"ClientAssignment"> | string
     assignedAt?: DateTimeFilter<"ClientAssignment"> | Date | string
+    allProjects?: BoolFilter<"ClientAssignment"> | boolean
+    projects?: ProjectListRelationFilter
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
     client?: XOR<ClientScalarRelationFilter, ClientWhereInput>
     user?: XOR<UserScalarRelationFilter, UserWhereInput>
@@ -36521,6 +36838,7 @@ export namespace Prisma {
     clientId?: SortOrder
     userId?: SortOrder
     assignedAt?: SortOrder
+    allProjects?: SortOrder
     _count?: ClientAssignmentCountOrderByAggregateInput
     _max?: ClientAssignmentMaxOrderByAggregateInput
     _min?: ClientAssignmentMinOrderByAggregateInput
@@ -36535,6 +36853,7 @@ export namespace Prisma {
     clientId?: StringWithAggregatesFilter<"ClientAssignment"> | string
     userId?: StringWithAggregatesFilter<"ClientAssignment"> | string
     assignedAt?: DateTimeWithAggregatesFilter<"ClientAssignment"> | Date | string
+    allProjects?: BoolWithAggregatesFilter<"ClientAssignment"> | boolean
   }
 
   export type ProjectWhereInput = {
@@ -36551,6 +36870,7 @@ export namespace Prisma {
     liveUrl?: StringNullableFilter<"Project"> | string | null
     budgetHours?: FloatNullableFilter<"Project"> | number | null
     hourlyRateCents?: IntNullableFilter<"Project"> | number | null
+    isActive?: BoolFilter<"Project"> | boolean
     createdAt?: DateTimeFilter<"Project"> | Date | string
     updatedAt?: DateTimeFilter<"Project"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -36561,6 +36881,7 @@ export namespace Prisma {
     events?: EventListRelationFilter
     messages?: MessageListRelationFilter
     proposals?: ProposalListRelationFilter
+    assignments?: ClientAssignmentListRelationFilter
   }
 
   export type ProjectOrderByWithRelationInput = {
@@ -36574,6 +36895,7 @@ export namespace Prisma {
     liveUrl?: SortOrderInput | SortOrder
     budgetHours?: SortOrderInput | SortOrder
     hourlyRateCents?: SortOrderInput | SortOrder
+    isActive?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
     account?: AccountOrderByWithRelationInput
@@ -36584,6 +36906,7 @@ export namespace Prisma {
     events?: EventOrderByRelationAggregateInput
     messages?: MessageOrderByRelationAggregateInput
     proposals?: ProposalOrderByRelationAggregateInput
+    assignments?: ClientAssignmentOrderByRelationAggregateInput
   }
 
   export type ProjectWhereUniqueInput = Prisma.AtLeast<{
@@ -36600,6 +36923,7 @@ export namespace Prisma {
     liveUrl?: StringNullableFilter<"Project"> | string | null
     budgetHours?: FloatNullableFilter<"Project"> | number | null
     hourlyRateCents?: IntNullableFilter<"Project"> | number | null
+    isActive?: BoolFilter<"Project"> | boolean
     createdAt?: DateTimeFilter<"Project"> | Date | string
     updatedAt?: DateTimeFilter<"Project"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -36610,6 +36934,7 @@ export namespace Prisma {
     events?: EventListRelationFilter
     messages?: MessageListRelationFilter
     proposals?: ProposalListRelationFilter
+    assignments?: ClientAssignmentListRelationFilter
   }, "id">
 
   export type ProjectOrderByWithAggregationInput = {
@@ -36623,6 +36948,7 @@ export namespace Prisma {
     liveUrl?: SortOrderInput | SortOrder
     budgetHours?: SortOrderInput | SortOrder
     hourlyRateCents?: SortOrderInput | SortOrder
+    isActive?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
     _count?: ProjectCountOrderByAggregateInput
@@ -36646,6 +36972,7 @@ export namespace Prisma {
     liveUrl?: StringNullableWithAggregatesFilter<"Project"> | string | null
     budgetHours?: FloatNullableWithAggregatesFilter<"Project"> | number | null
     hourlyRateCents?: IntNullableWithAggregatesFilter<"Project"> | number | null
+    isActive?: BoolWithAggregatesFilter<"Project"> | boolean
     createdAt?: DateTimeWithAggregatesFilter<"Project"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"Project"> | Date | string
   }
@@ -36734,6 +37061,7 @@ export namespace Prisma {
     accountId?: StringFilter<"TimeEntry"> | string
     userId?: StringFilter<"TimeEntry"> | string
     projectId?: StringFilter<"TimeEntry"> | string
+    subProjectId?: StringNullableFilter<"TimeEntry"> | string | null
     clientId?: StringNullableFilter<"TimeEntry"> | string | null
     description?: StringNullableFilter<"TimeEntry"> | string | null
     deviceId?: StringNullableFilter<"TimeEntry"> | string | null
@@ -36751,6 +37079,7 @@ export namespace Prisma {
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
     user?: XOR<UserScalarRelationFilter, UserWhereInput>
     project?: XOR<ProjectScalarRelationFilter, ProjectWhereInput>
+    subProject?: XOR<SubProjectNullableScalarRelationFilter, SubProjectWhereInput> | null
     client?: XOR<ClientNullableScalarRelationFilter, ClientWhereInput> | null
     invoice?: XOR<InvoiceNullableScalarRelationFilter, InvoiceWhereInput> | null
     invoiceItems?: InvoiceItemListRelationFilter
@@ -36762,6 +37091,7 @@ export namespace Prisma {
     accountId?: SortOrder
     userId?: SortOrder
     projectId?: SortOrder
+    subProjectId?: SortOrderInput | SortOrder
     clientId?: SortOrderInput | SortOrder
     description?: SortOrderInput | SortOrder
     deviceId?: SortOrderInput | SortOrder
@@ -36779,6 +37109,7 @@ export namespace Prisma {
     account?: AccountOrderByWithRelationInput
     user?: UserOrderByWithRelationInput
     project?: ProjectOrderByWithRelationInput
+    subProject?: SubProjectOrderByWithRelationInput
     client?: ClientOrderByWithRelationInput
     invoice?: InvoiceOrderByWithRelationInput
     invoiceItems?: InvoiceItemOrderByRelationAggregateInput
@@ -36793,6 +37124,7 @@ export namespace Prisma {
     accountId?: StringFilter<"TimeEntry"> | string
     userId?: StringFilter<"TimeEntry"> | string
     projectId?: StringFilter<"TimeEntry"> | string
+    subProjectId?: StringNullableFilter<"TimeEntry"> | string | null
     clientId?: StringNullableFilter<"TimeEntry"> | string | null
     description?: StringNullableFilter<"TimeEntry"> | string | null
     deviceId?: StringNullableFilter<"TimeEntry"> | string | null
@@ -36810,6 +37142,7 @@ export namespace Prisma {
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
     user?: XOR<UserScalarRelationFilter, UserWhereInput>
     project?: XOR<ProjectScalarRelationFilter, ProjectWhereInput>
+    subProject?: XOR<SubProjectNullableScalarRelationFilter, SubProjectWhereInput> | null
     client?: XOR<ClientNullableScalarRelationFilter, ClientWhereInput> | null
     invoice?: XOR<InvoiceNullableScalarRelationFilter, InvoiceWhereInput> | null
     invoiceItems?: InvoiceItemListRelationFilter
@@ -36821,6 +37154,7 @@ export namespace Prisma {
     accountId?: SortOrder
     userId?: SortOrder
     projectId?: SortOrder
+    subProjectId?: SortOrderInput | SortOrder
     clientId?: SortOrderInput | SortOrder
     description?: SortOrderInput | SortOrder
     deviceId?: SortOrderInput | SortOrder
@@ -36850,6 +37184,7 @@ export namespace Prisma {
     accountId?: StringWithAggregatesFilter<"TimeEntry"> | string
     userId?: StringWithAggregatesFilter<"TimeEntry"> | string
     projectId?: StringWithAggregatesFilter<"TimeEntry"> | string
+    subProjectId?: StringNullableWithAggregatesFilter<"TimeEntry"> | string | null
     clientId?: StringNullableWithAggregatesFilter<"TimeEntry"> | string | null
     description?: StringNullableWithAggregatesFilter<"TimeEntry"> | string | null
     deviceId?: StringNullableWithAggregatesFilter<"TimeEntry"> | string | null
@@ -38531,6 +38866,7 @@ export namespace Prisma {
     budgetHours?: FloatNullableFilter<"SubProject"> | number | null
     createdAt?: DateTimeFilter<"SubProject"> | Date | string
     updatedAt?: DateTimeFilter<"SubProject"> | Date | string
+    timeEntries?: TimeEntryListRelationFilter
   }
 
   export type SubProjectOrderByWithRelationInput = {
@@ -38543,6 +38879,7 @@ export namespace Prisma {
     budgetHours?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
+    timeEntries?: TimeEntryOrderByRelationAggregateInput
   }
 
   export type SubProjectWhereUniqueInput = Prisma.AtLeast<{
@@ -38558,6 +38895,7 @@ export namespace Prisma {
     budgetHours?: FloatNullableFilter<"SubProject"> | number | null
     createdAt?: DateTimeFilter<"SubProject"> | Date | string
     updatedAt?: DateTimeFilter<"SubProject"> | Date | string
+    timeEntries?: TimeEntryListRelationFilter
   }, "id">
 
   export type SubProjectOrderByWithAggregationInput = {
@@ -38760,6 +39098,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -38790,6 +39129,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -38818,6 +39158,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -38848,6 +39189,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -38877,6 +39219,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -38896,6 +39239,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -38916,6 +39260,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -38927,6 +39272,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -38950,6 +39296,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -38971,6 +39318,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -38994,6 +39342,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39016,6 +39365,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -39029,6 +39379,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39043,6 +39394,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -39052,6 +39404,8 @@ export namespace Prisma {
   export type ClientAssignmentCreateInput = {
     id?: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectCreateNestedManyWithoutAssignmentsInput
     account: AccountCreateNestedOneWithoutClientAssignmentsInput
     client: ClientCreateNestedOneWithoutAssignmentsInput
     user: UserCreateNestedOneWithoutAssignedClientsInput
@@ -39063,11 +39417,15 @@ export namespace Prisma {
     clientId: string
     userId: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectUncheckedCreateNestedManyWithoutAssignmentsInput
   }
 
   export type ClientAssignmentUpdateInput = {
     id?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUpdateManyWithoutAssignmentsNestedInput
     account?: AccountUpdateOneRequiredWithoutClientAssignmentsNestedInput
     client?: ClientUpdateOneRequiredWithoutAssignmentsNestedInput
     user?: UserUpdateOneRequiredWithoutAssignedClientsNestedInput
@@ -39079,6 +39437,8 @@ export namespace Prisma {
     clientId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUncheckedUpdateManyWithoutAssignmentsNestedInput
   }
 
   export type ClientAssignmentCreateManyInput = {
@@ -39087,11 +39447,13 @@ export namespace Prisma {
     clientId: string
     userId: string
     assignedAt?: Date | string
+    allProjects?: boolean
   }
 
   export type ClientAssignmentUpdateManyMutationInput = {
     id?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
   }
 
   export type ClientAssignmentUncheckedUpdateManyInput = {
@@ -39100,6 +39462,7 @@ export namespace Prisma {
     clientId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
   }
 
   export type ProjectCreateInput = {
@@ -39111,6 +39474,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -39121,6 +39485,7 @@ export namespace Prisma {
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateInput = {
@@ -39134,6 +39499,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -39142,6 +39508,7 @@ export namespace Prisma {
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUpdateInput = {
@@ -39153,6 +39520,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -39163,6 +39531,7 @@ export namespace Prisma {
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateInput = {
@@ -39176,6 +39545,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -39184,6 +39554,7 @@ export namespace Prisma {
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectCreateManyInput = {
@@ -39197,6 +39568,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -39210,6 +39582,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -39225,6 +39598,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -39320,6 +39694,7 @@ export namespace Prisma {
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     user: UserCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
@@ -39331,6 +39706,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -39366,6 +39742,7 @@ export namespace Prisma {
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
@@ -39377,6 +39754,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -39400,6 +39778,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -39437,6 +39816,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -41247,6 +41627,7 @@ export namespace Prisma {
     budgetHours?: number | null
     createdAt?: Date | string
     updatedAt?: Date | string
+    timeEntries?: TimeEntryCreateNestedManyWithoutSubProjectInput
   }
 
   export type SubProjectUncheckedCreateInput = {
@@ -41259,6 +41640,7 @@ export namespace Prisma {
     budgetHours?: number | null
     createdAt?: Date | string
     updatedAt?: Date | string
+    timeEntries?: TimeEntryUncheckedCreateNestedManyWithoutSubProjectInput
   }
 
   export type SubProjectUpdateInput = {
@@ -41271,6 +41653,7 @@ export namespace Prisma {
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    timeEntries?: TimeEntryUpdateManyWithoutSubProjectNestedInput
   }
 
   export type SubProjectUncheckedUpdateInput = {
@@ -41283,6 +41666,7 @@ export namespace Prisma {
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    timeEntries?: TimeEntryUncheckedUpdateManyWithoutSubProjectNestedInput
   }
 
   export type SubProjectCreateManyInput = {
@@ -41681,6 +42065,7 @@ export namespace Prisma {
     employeeId?: SortOrder
     role?: SortOrder
     isActive?: SortOrder
+    canManageCalendar?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -41701,6 +42086,7 @@ export namespace Prisma {
     employeeId?: SortOrder
     role?: SortOrder
     isActive?: SortOrder
+    canManageCalendar?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -41721,6 +42107,7 @@ export namespace Prisma {
     employeeId?: SortOrder
     role?: SortOrder
     isActive?: SortOrder
+    canManageCalendar?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -41752,6 +42139,7 @@ export namespace Prisma {
     email?: SortOrder
     phone?: SortOrder
     notes?: SortOrder
+    isActive?: SortOrder
     portalTokenHash?: SortOrder
     portalTokenExpiresAt?: SortOrder
     createdAt?: SortOrder
@@ -41766,6 +42154,7 @@ export namespace Prisma {
     email?: SortOrder
     phone?: SortOrder
     notes?: SortOrder
+    isActive?: SortOrder
     portalTokenHash?: SortOrder
     portalTokenExpiresAt?: SortOrder
     createdAt?: SortOrder
@@ -41780,6 +42169,7 @@ export namespace Prisma {
     email?: SortOrder
     phone?: SortOrder
     notes?: SortOrder
+    isActive?: SortOrder
     portalTokenHash?: SortOrder
     portalTokenExpiresAt?: SortOrder
     createdAt?: SortOrder
@@ -41821,6 +42211,7 @@ export namespace Prisma {
     clientId?: SortOrder
     userId?: SortOrder
     assignedAt?: SortOrder
+    allProjects?: SortOrder
   }
 
   export type ClientAssignmentMaxOrderByAggregateInput = {
@@ -41829,6 +42220,7 @@ export namespace Prisma {
     clientId?: SortOrder
     userId?: SortOrder
     assignedAt?: SortOrder
+    allProjects?: SortOrder
   }
 
   export type ClientAssignmentMinOrderByAggregateInput = {
@@ -41837,6 +42229,7 @@ export namespace Prisma {
     clientId?: SortOrder
     userId?: SortOrder
     assignedAt?: SortOrder
+    allProjects?: SortOrder
   }
 
   export type FloatNullableFilter<$PrismaModel = never> = {
@@ -41872,6 +42265,7 @@ export namespace Prisma {
     liveUrl?: SortOrder
     budgetHours?: SortOrder
     hourlyRateCents?: SortOrder
+    isActive?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -41892,6 +42286,7 @@ export namespace Prisma {
     liveUrl?: SortOrder
     budgetHours?: SortOrder
     hourlyRateCents?: SortOrder
+    isActive?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -41907,6 +42302,7 @@ export namespace Prisma {
     liveUrl?: SortOrder
     budgetHours?: SortOrder
     hourlyRateCents?: SortOrder
+    isActive?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -42002,6 +42398,11 @@ export namespace Prisma {
     not?: NestedIntFilter<$PrismaModel> | number
   }
 
+  export type SubProjectNullableScalarRelationFilter = {
+    is?: SubProjectWhereInput | null
+    isNot?: SubProjectWhereInput | null
+  }
+
   export type ClientNullableScalarRelationFilter = {
     is?: ClientWhereInput | null
     isNot?: ClientWhereInput | null
@@ -42017,6 +42418,7 @@ export namespace Prisma {
     accountId?: SortOrder
     userId?: SortOrder
     projectId?: SortOrder
+    subProjectId?: SortOrder
     clientId?: SortOrder
     description?: SortOrder
     deviceId?: SortOrder
@@ -42043,6 +42445,7 @@ export namespace Prisma {
     accountId?: SortOrder
     userId?: SortOrder
     projectId?: SortOrder
+    subProjectId?: SortOrder
     clientId?: SortOrder
     description?: SortOrder
     deviceId?: SortOrder
@@ -42064,6 +42467,7 @@ export namespace Prisma {
     accountId?: SortOrder
     userId?: SortOrder
     projectId?: SortOrder
+    subProjectId?: SortOrder
     clientId?: SortOrder
     description?: SortOrder
     deviceId?: SortOrder
@@ -44660,6 +45064,12 @@ export namespace Prisma {
     deleteMany?: TimeEntryScalarWhereInput | TimeEntryScalarWhereInput[]
   }
 
+  export type ProjectCreateNestedManyWithoutAssignmentsInput = {
+    create?: XOR<ProjectCreateWithoutAssignmentsInput, ProjectUncheckedCreateWithoutAssignmentsInput> | ProjectCreateWithoutAssignmentsInput[] | ProjectUncheckedCreateWithoutAssignmentsInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutAssignmentsInput | ProjectCreateOrConnectWithoutAssignmentsInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+  }
+
   export type AccountCreateNestedOneWithoutClientAssignmentsInput = {
     create?: XOR<AccountCreateWithoutClientAssignmentsInput, AccountUncheckedCreateWithoutClientAssignmentsInput>
     connectOrCreate?: AccountCreateOrConnectWithoutClientAssignmentsInput
@@ -44676,6 +45086,25 @@ export namespace Prisma {
     create?: XOR<UserCreateWithoutAssignedClientsInput, UserUncheckedCreateWithoutAssignedClientsInput>
     connectOrCreate?: UserCreateOrConnectWithoutAssignedClientsInput
     connect?: UserWhereUniqueInput
+  }
+
+  export type ProjectUncheckedCreateNestedManyWithoutAssignmentsInput = {
+    create?: XOR<ProjectCreateWithoutAssignmentsInput, ProjectUncheckedCreateWithoutAssignmentsInput> | ProjectCreateWithoutAssignmentsInput[] | ProjectUncheckedCreateWithoutAssignmentsInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutAssignmentsInput | ProjectCreateOrConnectWithoutAssignmentsInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+  }
+
+  export type ProjectUpdateManyWithoutAssignmentsNestedInput = {
+    create?: XOR<ProjectCreateWithoutAssignmentsInput, ProjectUncheckedCreateWithoutAssignmentsInput> | ProjectCreateWithoutAssignmentsInput[] | ProjectUncheckedCreateWithoutAssignmentsInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutAssignmentsInput | ProjectCreateOrConnectWithoutAssignmentsInput[]
+    upsert?: ProjectUpsertWithWhereUniqueWithoutAssignmentsInput | ProjectUpsertWithWhereUniqueWithoutAssignmentsInput[]
+    set?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    disconnect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    delete?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    update?: ProjectUpdateWithWhereUniqueWithoutAssignmentsInput | ProjectUpdateWithWhereUniqueWithoutAssignmentsInput[]
+    updateMany?: ProjectUpdateManyWithWhereWithoutAssignmentsInput | ProjectUpdateManyWithWhereWithoutAssignmentsInput[]
+    deleteMany?: ProjectScalarWhereInput | ProjectScalarWhereInput[]
   }
 
   export type AccountUpdateOneRequiredWithoutClientAssignmentsNestedInput = {
@@ -44700,6 +45129,19 @@ export namespace Prisma {
     upsert?: UserUpsertWithoutAssignedClientsInput
     connect?: UserWhereUniqueInput
     update?: XOR<XOR<UserUpdateToOneWithWhereWithoutAssignedClientsInput, UserUpdateWithoutAssignedClientsInput>, UserUncheckedUpdateWithoutAssignedClientsInput>
+  }
+
+  export type ProjectUncheckedUpdateManyWithoutAssignmentsNestedInput = {
+    create?: XOR<ProjectCreateWithoutAssignmentsInput, ProjectUncheckedCreateWithoutAssignmentsInput> | ProjectCreateWithoutAssignmentsInput[] | ProjectUncheckedCreateWithoutAssignmentsInput[]
+    connectOrCreate?: ProjectCreateOrConnectWithoutAssignmentsInput | ProjectCreateOrConnectWithoutAssignmentsInput[]
+    upsert?: ProjectUpsertWithWhereUniqueWithoutAssignmentsInput | ProjectUpsertWithWhereUniqueWithoutAssignmentsInput[]
+    set?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    disconnect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    delete?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    connect?: ProjectWhereUniqueInput | ProjectWhereUniqueInput[]
+    update?: ProjectUpdateWithWhereUniqueWithoutAssignmentsInput | ProjectUpdateWithWhereUniqueWithoutAssignmentsInput[]
+    updateMany?: ProjectUpdateManyWithWhereWithoutAssignmentsInput | ProjectUpdateManyWithWhereWithoutAssignmentsInput[]
+    deleteMany?: ProjectScalarWhereInput | ProjectScalarWhereInput[]
   }
 
   export type AccountCreateNestedOneWithoutProjectsInput = {
@@ -44756,6 +45198,12 @@ export namespace Prisma {
     connect?: ProposalWhereUniqueInput | ProposalWhereUniqueInput[]
   }
 
+  export type ClientAssignmentCreateNestedManyWithoutProjectsInput = {
+    create?: XOR<ClientAssignmentCreateWithoutProjectsInput, ClientAssignmentUncheckedCreateWithoutProjectsInput> | ClientAssignmentCreateWithoutProjectsInput[] | ClientAssignmentUncheckedCreateWithoutProjectsInput[]
+    connectOrCreate?: ClientAssignmentCreateOrConnectWithoutProjectsInput | ClientAssignmentCreateOrConnectWithoutProjectsInput[]
+    connect?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+  }
+
   export type StatusUpdateUncheckedCreateNestedManyWithoutProjectInput = {
     create?: XOR<StatusUpdateCreateWithoutProjectInput, StatusUpdateUncheckedCreateWithoutProjectInput> | StatusUpdateCreateWithoutProjectInput[] | StatusUpdateUncheckedCreateWithoutProjectInput[]
     connectOrCreate?: StatusUpdateCreateOrConnectWithoutProjectInput | StatusUpdateCreateOrConnectWithoutProjectInput[]
@@ -44796,6 +45244,12 @@ export namespace Prisma {
     connectOrCreate?: ProposalCreateOrConnectWithoutProjectInput | ProposalCreateOrConnectWithoutProjectInput[]
     createMany?: ProposalCreateManyProjectInputEnvelope
     connect?: ProposalWhereUniqueInput | ProposalWhereUniqueInput[]
+  }
+
+  export type ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput = {
+    create?: XOR<ClientAssignmentCreateWithoutProjectsInput, ClientAssignmentUncheckedCreateWithoutProjectsInput> | ClientAssignmentCreateWithoutProjectsInput[] | ClientAssignmentUncheckedCreateWithoutProjectsInput[]
+    connectOrCreate?: ClientAssignmentCreateOrConnectWithoutProjectsInput | ClientAssignmentCreateOrConnectWithoutProjectsInput[]
+    connect?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
   }
 
   export type NullableFloatFieldUpdateOperationsInput = {
@@ -44914,6 +45368,19 @@ export namespace Prisma {
     deleteMany?: ProposalScalarWhereInput | ProposalScalarWhereInput[]
   }
 
+  export type ClientAssignmentUpdateManyWithoutProjectsNestedInput = {
+    create?: XOR<ClientAssignmentCreateWithoutProjectsInput, ClientAssignmentUncheckedCreateWithoutProjectsInput> | ClientAssignmentCreateWithoutProjectsInput[] | ClientAssignmentUncheckedCreateWithoutProjectsInput[]
+    connectOrCreate?: ClientAssignmentCreateOrConnectWithoutProjectsInput | ClientAssignmentCreateOrConnectWithoutProjectsInput[]
+    upsert?: ClientAssignmentUpsertWithWhereUniqueWithoutProjectsInput | ClientAssignmentUpsertWithWhereUniqueWithoutProjectsInput[]
+    set?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    disconnect?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    delete?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    connect?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    update?: ClientAssignmentUpdateWithWhereUniqueWithoutProjectsInput | ClientAssignmentUpdateWithWhereUniqueWithoutProjectsInput[]
+    updateMany?: ClientAssignmentUpdateManyWithWhereWithoutProjectsInput | ClientAssignmentUpdateManyWithWhereWithoutProjectsInput[]
+    deleteMany?: ClientAssignmentScalarWhereInput | ClientAssignmentScalarWhereInput[]
+  }
+
   export type StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput = {
     create?: XOR<StatusUpdateCreateWithoutProjectInput, StatusUpdateUncheckedCreateWithoutProjectInput> | StatusUpdateCreateWithoutProjectInput[] | StatusUpdateUncheckedCreateWithoutProjectInput[]
     connectOrCreate?: StatusUpdateCreateOrConnectWithoutProjectInput | StatusUpdateCreateOrConnectWithoutProjectInput[]
@@ -44998,6 +45465,19 @@ export namespace Prisma {
     deleteMany?: ProposalScalarWhereInput | ProposalScalarWhereInput[]
   }
 
+  export type ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput = {
+    create?: XOR<ClientAssignmentCreateWithoutProjectsInput, ClientAssignmentUncheckedCreateWithoutProjectsInput> | ClientAssignmentCreateWithoutProjectsInput[] | ClientAssignmentUncheckedCreateWithoutProjectsInput[]
+    connectOrCreate?: ClientAssignmentCreateOrConnectWithoutProjectsInput | ClientAssignmentCreateOrConnectWithoutProjectsInput[]
+    upsert?: ClientAssignmentUpsertWithWhereUniqueWithoutProjectsInput | ClientAssignmentUpsertWithWhereUniqueWithoutProjectsInput[]
+    set?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    disconnect?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    delete?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    connect?: ClientAssignmentWhereUniqueInput | ClientAssignmentWhereUniqueInput[]
+    update?: ClientAssignmentUpdateWithWhereUniqueWithoutProjectsInput | ClientAssignmentUpdateWithWhereUniqueWithoutProjectsInput[]
+    updateMany?: ClientAssignmentUpdateManyWithWhereWithoutProjectsInput | ClientAssignmentUpdateManyWithWhereWithoutProjectsInput[]
+    deleteMany?: ClientAssignmentScalarWhereInput | ClientAssignmentScalarWhereInput[]
+  }
+
   export type AccountCreateNestedOneWithoutStatusUpdatesInput = {
     create?: XOR<AccountCreateWithoutStatusUpdatesInput, AccountUncheckedCreateWithoutStatusUpdatesInput>
     connectOrCreate?: AccountCreateOrConnectWithoutStatusUpdatesInput
@@ -45058,6 +45538,12 @@ export namespace Prisma {
     create?: XOR<ProjectCreateWithoutTimeEntriesInput, ProjectUncheckedCreateWithoutTimeEntriesInput>
     connectOrCreate?: ProjectCreateOrConnectWithoutTimeEntriesInput
     connect?: ProjectWhereUniqueInput
+  }
+
+  export type SubProjectCreateNestedOneWithoutTimeEntriesInput = {
+    create?: XOR<SubProjectCreateWithoutTimeEntriesInput, SubProjectUncheckedCreateWithoutTimeEntriesInput>
+    connectOrCreate?: SubProjectCreateOrConnectWithoutTimeEntriesInput
+    connect?: SubProjectWhereUniqueInput
   }
 
   export type ClientCreateNestedOneWithoutTimeEntriesInput = {
@@ -45130,6 +45616,16 @@ export namespace Prisma {
     upsert?: ProjectUpsertWithoutTimeEntriesInput
     connect?: ProjectWhereUniqueInput
     update?: XOR<XOR<ProjectUpdateToOneWithWhereWithoutTimeEntriesInput, ProjectUpdateWithoutTimeEntriesInput>, ProjectUncheckedUpdateWithoutTimeEntriesInput>
+  }
+
+  export type SubProjectUpdateOneWithoutTimeEntriesNestedInput = {
+    create?: XOR<SubProjectCreateWithoutTimeEntriesInput, SubProjectUncheckedCreateWithoutTimeEntriesInput>
+    connectOrCreate?: SubProjectCreateOrConnectWithoutTimeEntriesInput
+    upsert?: SubProjectUpsertWithoutTimeEntriesInput
+    disconnect?: SubProjectWhereInput | boolean
+    delete?: SubProjectWhereInput | boolean
+    connect?: SubProjectWhereUniqueInput
+    update?: XOR<XOR<SubProjectUpdateToOneWithWhereWithoutTimeEntriesInput, SubProjectUpdateWithoutTimeEntriesInput>, SubProjectUncheckedUpdateWithoutTimeEntriesInput>
   }
 
   export type ClientUpdateOneWithoutTimeEntriesNestedInput = {
@@ -46026,6 +46522,48 @@ export namespace Prisma {
     update?: XOR<XOR<TimeEntryUpdateToOneWithWhereWithoutScreenshotsInput, TimeEntryUpdateWithoutScreenshotsInput>, TimeEntryUncheckedUpdateWithoutScreenshotsInput>
   }
 
+  export type TimeEntryCreateNestedManyWithoutSubProjectInput = {
+    create?: XOR<TimeEntryCreateWithoutSubProjectInput, TimeEntryUncheckedCreateWithoutSubProjectInput> | TimeEntryCreateWithoutSubProjectInput[] | TimeEntryUncheckedCreateWithoutSubProjectInput[]
+    connectOrCreate?: TimeEntryCreateOrConnectWithoutSubProjectInput | TimeEntryCreateOrConnectWithoutSubProjectInput[]
+    createMany?: TimeEntryCreateManySubProjectInputEnvelope
+    connect?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+  }
+
+  export type TimeEntryUncheckedCreateNestedManyWithoutSubProjectInput = {
+    create?: XOR<TimeEntryCreateWithoutSubProjectInput, TimeEntryUncheckedCreateWithoutSubProjectInput> | TimeEntryCreateWithoutSubProjectInput[] | TimeEntryUncheckedCreateWithoutSubProjectInput[]
+    connectOrCreate?: TimeEntryCreateOrConnectWithoutSubProjectInput | TimeEntryCreateOrConnectWithoutSubProjectInput[]
+    createMany?: TimeEntryCreateManySubProjectInputEnvelope
+    connect?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+  }
+
+  export type TimeEntryUpdateManyWithoutSubProjectNestedInput = {
+    create?: XOR<TimeEntryCreateWithoutSubProjectInput, TimeEntryUncheckedCreateWithoutSubProjectInput> | TimeEntryCreateWithoutSubProjectInput[] | TimeEntryUncheckedCreateWithoutSubProjectInput[]
+    connectOrCreate?: TimeEntryCreateOrConnectWithoutSubProjectInput | TimeEntryCreateOrConnectWithoutSubProjectInput[]
+    upsert?: TimeEntryUpsertWithWhereUniqueWithoutSubProjectInput | TimeEntryUpsertWithWhereUniqueWithoutSubProjectInput[]
+    createMany?: TimeEntryCreateManySubProjectInputEnvelope
+    set?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    disconnect?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    delete?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    connect?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    update?: TimeEntryUpdateWithWhereUniqueWithoutSubProjectInput | TimeEntryUpdateWithWhereUniqueWithoutSubProjectInput[]
+    updateMany?: TimeEntryUpdateManyWithWhereWithoutSubProjectInput | TimeEntryUpdateManyWithWhereWithoutSubProjectInput[]
+    deleteMany?: TimeEntryScalarWhereInput | TimeEntryScalarWhereInput[]
+  }
+
+  export type TimeEntryUncheckedUpdateManyWithoutSubProjectNestedInput = {
+    create?: XOR<TimeEntryCreateWithoutSubProjectInput, TimeEntryUncheckedCreateWithoutSubProjectInput> | TimeEntryCreateWithoutSubProjectInput[] | TimeEntryUncheckedCreateWithoutSubProjectInput[]
+    connectOrCreate?: TimeEntryCreateOrConnectWithoutSubProjectInput | TimeEntryCreateOrConnectWithoutSubProjectInput[]
+    upsert?: TimeEntryUpsertWithWhereUniqueWithoutSubProjectInput | TimeEntryUpsertWithWhereUniqueWithoutSubProjectInput[]
+    createMany?: TimeEntryCreateManySubProjectInputEnvelope
+    set?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    disconnect?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    delete?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    connect?: TimeEntryWhereUniqueInput | TimeEntryWhereUniqueInput[]
+    update?: TimeEntryUpdateWithWhereUniqueWithoutSubProjectInput | TimeEntryUpdateWithWhereUniqueWithoutSubProjectInput[]
+    updateMany?: TimeEntryUpdateManyWithWhereWithoutSubProjectInput | TimeEntryUpdateManyWithWhereWithoutSubProjectInput[]
+    deleteMany?: TimeEntryScalarWhereInput | TimeEntryScalarWhereInput[]
+  }
+
   export type NestedStringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -46274,6 +46812,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentCreateNestedManyWithoutUserInput
@@ -46302,6 +46841,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -46332,6 +46872,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -46353,6 +46894,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -46380,6 +46922,8 @@ export namespace Prisma {
   export type ClientAssignmentCreateWithoutAccountInput = {
     id?: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectCreateNestedManyWithoutAssignmentsInput
     client: ClientCreateNestedOneWithoutAssignmentsInput
     user: UserCreateNestedOneWithoutAssignedClientsInput
   }
@@ -46389,6 +46933,8 @@ export namespace Prisma {
     clientId: string
     userId: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectUncheckedCreateNestedManyWithoutAssignmentsInput
   }
 
   export type ClientAssignmentCreateOrConnectWithoutAccountInput = {
@@ -46410,6 +46956,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     client: ClientCreateNestedOneWithoutProjectsInput
@@ -46419,6 +46966,7 @@ export namespace Prisma {
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutAccountInput = {
@@ -46431,6 +46979,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -46439,6 +46988,7 @@ export namespace Prisma {
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutAccountInput = {
@@ -46497,6 +47047,7 @@ export namespace Prisma {
     updatedAt?: Date | string
     user: UserCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
@@ -46507,6 +47058,7 @@ export namespace Prisma {
     id?: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -47046,6 +47598,7 @@ export namespace Prisma {
     employeeId?: StringNullableFilter<"User"> | string | null
     role?: StringFilter<"User"> | string
     isActive?: BoolFilter<"User"> | boolean
+    canManageCalendar?: BoolFilter<"User"> | boolean
     createdAt?: DateTimeFilter<"User"> | Date | string
     updatedAt?: DateTimeFilter<"User"> | Date | string
   }
@@ -47077,6 +47630,7 @@ export namespace Prisma {
     email?: StringFilter<"Client"> | string
     phone?: StringNullableFilter<"Client"> | string | null
     notes?: StringNullableFilter<"Client"> | string | null
+    isActive?: BoolFilter<"Client"> | boolean
     portalTokenHash?: StringNullableFilter<"Client"> | string | null
     portalTokenExpiresAt?: DateTimeNullableFilter<"Client"> | Date | string | null
     createdAt?: DateTimeFilter<"Client"> | Date | string
@@ -47108,6 +47662,7 @@ export namespace Prisma {
     clientId?: StringFilter<"ClientAssignment"> | string
     userId?: StringFilter<"ClientAssignment"> | string
     assignedAt?: DateTimeFilter<"ClientAssignment"> | Date | string
+    allProjects?: BoolFilter<"ClientAssignment"> | boolean
   }
 
   export type ProjectUpsertWithWhereUniqueWithoutAccountInput = {
@@ -47140,6 +47695,7 @@ export namespace Prisma {
     liveUrl?: StringNullableFilter<"Project"> | string | null
     budgetHours?: FloatNullableFilter<"Project"> | number | null
     hourlyRateCents?: IntNullableFilter<"Project"> | number | null
+    isActive?: BoolFilter<"Project"> | boolean
     createdAt?: DateTimeFilter<"Project"> | Date | string
     updatedAt?: DateTimeFilter<"Project"> | Date | string
   }
@@ -47198,6 +47754,7 @@ export namespace Prisma {
     accountId?: StringFilter<"TimeEntry"> | string
     userId?: StringFilter<"TimeEntry"> | string
     projectId?: StringFilter<"TimeEntry"> | string
+    subProjectId?: StringNullableFilter<"TimeEntry"> | string | null
     clientId?: StringNullableFilter<"TimeEntry"> | string | null
     description?: StringNullableFilter<"TimeEntry"> | string | null
     deviceId?: StringNullableFilter<"TimeEntry"> | string | null
@@ -47706,6 +48263,8 @@ export namespace Prisma {
   export type ClientAssignmentCreateWithoutUserInput = {
     id?: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectCreateNestedManyWithoutAssignmentsInput
     account: AccountCreateNestedOneWithoutClientAssignmentsInput
     client: ClientCreateNestedOneWithoutAssignmentsInput
   }
@@ -47715,6 +48274,8 @@ export namespace Prisma {
     accountId: string
     clientId: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectUncheckedCreateNestedManyWithoutAssignmentsInput
   }
 
   export type ClientAssignmentCreateOrConnectWithoutUserInput = {
@@ -47743,6 +48304,7 @@ export namespace Prisma {
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
@@ -47753,6 +48315,7 @@ export namespace Prisma {
     id?: string
     accountId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -48312,6 +48875,8 @@ export namespace Prisma {
   export type ClientAssignmentCreateWithoutClientInput = {
     id?: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectCreateNestedManyWithoutAssignmentsInput
     account: AccountCreateNestedOneWithoutClientAssignmentsInput
     user: UserCreateNestedOneWithoutAssignedClientsInput
   }
@@ -48321,6 +48886,8 @@ export namespace Prisma {
     accountId: string
     userId: string
     assignedAt?: Date | string
+    allProjects?: boolean
+    projects?: ProjectUncheckedCreateNestedManyWithoutAssignmentsInput
   }
 
   export type ClientAssignmentCreateOrConnectWithoutClientInput = {
@@ -48342,6 +48909,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -48351,6 +48919,7 @@ export namespace Prisma {
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutClientInput = {
@@ -48363,6 +48932,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -48371,6 +48941,7 @@ export namespace Prisma {
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutClientInput = {
@@ -48618,6 +49189,7 @@ export namespace Prisma {
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     user: UserCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
     screenshots?: ScreenshotRecordCreateNestedManyWithoutTimeEntryInput
@@ -48628,6 +49200,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     description?: string | null
     deviceId?: string | null
     lastActivityAt?: Date | string | null
@@ -48852,6 +49425,55 @@ export namespace Prisma {
     data: XOR<TimeEntryUpdateManyMutationInput, TimeEntryUncheckedUpdateManyWithoutClientInput>
   }
 
+  export type ProjectCreateWithoutAssignmentsInput = {
+    id?: string
+    name: string
+    description?: string | null
+    stage?: string
+    stagingUrl?: string | null
+    liveUrl?: string | null
+    budgetHours?: number | null
+    hourlyRateCents?: number | null
+    isActive?: boolean
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    account: AccountCreateNestedOneWithoutProjectsInput
+    client: ClientCreateNestedOneWithoutProjectsInput
+    statusUpdates?: StatusUpdateCreateNestedManyWithoutProjectInput
+    timeEntries?: TimeEntryCreateNestedManyWithoutProjectInput
+    invoices?: InvoiceCreateNestedManyWithoutProjectInput
+    events?: EventCreateNestedManyWithoutProjectInput
+    messages?: MessageCreateNestedManyWithoutProjectInput
+    proposals?: ProposalCreateNestedManyWithoutProjectInput
+  }
+
+  export type ProjectUncheckedCreateWithoutAssignmentsInput = {
+    id?: string
+    accountId: string
+    clientId: string
+    name: string
+    description?: string | null
+    stage?: string
+    stagingUrl?: string | null
+    liveUrl?: string | null
+    budgetHours?: number | null
+    hourlyRateCents?: number | null
+    isActive?: boolean
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
+    timeEntries?: TimeEntryUncheckedCreateNestedManyWithoutProjectInput
+    invoices?: InvoiceUncheckedCreateNestedManyWithoutProjectInput
+    events?: EventUncheckedCreateNestedManyWithoutProjectInput
+    messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
+    proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+  }
+
+  export type ProjectCreateOrConnectWithoutAssignmentsInput = {
+    where: ProjectWhereUniqueInput
+    create: XOR<ProjectCreateWithoutAssignmentsInput, ProjectUncheckedCreateWithoutAssignmentsInput>
+  }
+
   export type AccountCreateWithoutClientAssignmentsInput = {
     id?: string
     name: string
@@ -48922,6 +49544,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -48944,6 +49567,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -48977,6 +49601,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -49006,6 +49631,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     timeEntries?: TimeEntryUncheckedCreateNestedManyWithoutUserInput
@@ -49021,6 +49647,22 @@ export namespace Prisma {
   export type UserCreateOrConnectWithoutAssignedClientsInput = {
     where: UserWhereUniqueInput
     create: XOR<UserCreateWithoutAssignedClientsInput, UserUncheckedCreateWithoutAssignedClientsInput>
+  }
+
+  export type ProjectUpsertWithWhereUniqueWithoutAssignmentsInput = {
+    where: ProjectWhereUniqueInput
+    update: XOR<ProjectUpdateWithoutAssignmentsInput, ProjectUncheckedUpdateWithoutAssignmentsInput>
+    create: XOR<ProjectCreateWithoutAssignmentsInput, ProjectUncheckedCreateWithoutAssignmentsInput>
+  }
+
+  export type ProjectUpdateWithWhereUniqueWithoutAssignmentsInput = {
+    where: ProjectWhereUniqueInput
+    data: XOR<ProjectUpdateWithoutAssignmentsInput, ProjectUncheckedUpdateWithoutAssignmentsInput>
+  }
+
+  export type ProjectUpdateManyWithWhereWithoutAssignmentsInput = {
+    where: ProjectScalarWhereInput
+    data: XOR<ProjectUpdateManyMutationInput, ProjectUncheckedUpdateManyWithoutAssignmentsInput>
   }
 
   export type AccountUpsertWithoutClientAssignmentsInput = {
@@ -49110,6 +49752,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -49132,6 +49775,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -49171,6 +49815,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -49200,6 +49845,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     timeEntries?: TimeEntryUncheckedUpdateManyWithoutUserNestedInput
@@ -49282,6 +49928,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -49304,6 +49951,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -49368,6 +50016,7 @@ export namespace Prisma {
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     user: UserCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
@@ -49378,6 +50027,7 @@ export namespace Prisma {
     id?: string
     accountId: string
     userId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -49596,6 +50246,29 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
+  export type ClientAssignmentCreateWithoutProjectsInput = {
+    id?: string
+    assignedAt?: Date | string
+    allProjects?: boolean
+    account: AccountCreateNestedOneWithoutClientAssignmentsInput
+    client: ClientCreateNestedOneWithoutAssignmentsInput
+    user: UserCreateNestedOneWithoutAssignedClientsInput
+  }
+
+  export type ClientAssignmentUncheckedCreateWithoutProjectsInput = {
+    id?: string
+    accountId: string
+    clientId: string
+    userId: string
+    assignedAt?: Date | string
+    allProjects?: boolean
+  }
+
+  export type ClientAssignmentCreateOrConnectWithoutProjectsInput = {
+    where: ClientAssignmentWhereUniqueInput
+    create: XOR<ClientAssignmentCreateWithoutProjectsInput, ClientAssignmentUncheckedCreateWithoutProjectsInput>
+  }
+
   export type AccountUpsertWithoutProjectsInput = {
     update: XOR<AccountUpdateWithoutProjectsInput, AccountUncheckedUpdateWithoutProjectsInput>
     create: XOR<AccountCreateWithoutProjectsInput, AccountUncheckedCreateWithoutProjectsInput>
@@ -49683,6 +50356,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -49705,6 +50379,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -49814,6 +50489,22 @@ export namespace Prisma {
     data: XOR<ProposalUpdateManyMutationInput, ProposalUncheckedUpdateManyWithoutProjectInput>
   }
 
+  export type ClientAssignmentUpsertWithWhereUniqueWithoutProjectsInput = {
+    where: ClientAssignmentWhereUniqueInput
+    update: XOR<ClientAssignmentUpdateWithoutProjectsInput, ClientAssignmentUncheckedUpdateWithoutProjectsInput>
+    create: XOR<ClientAssignmentCreateWithoutProjectsInput, ClientAssignmentUncheckedCreateWithoutProjectsInput>
+  }
+
+  export type ClientAssignmentUpdateWithWhereUniqueWithoutProjectsInput = {
+    where: ClientAssignmentWhereUniqueInput
+    data: XOR<ClientAssignmentUpdateWithoutProjectsInput, ClientAssignmentUncheckedUpdateWithoutProjectsInput>
+  }
+
+  export type ClientAssignmentUpdateManyWithWhereWithoutProjectsInput = {
+    where: ClientAssignmentScalarWhereInput
+    data: XOR<ClientAssignmentUpdateManyMutationInput, ClientAssignmentUncheckedUpdateManyWithoutProjectsInput>
+  }
+
   export type AccountCreateWithoutStatusUpdatesInput = {
     id?: string
     name: string
@@ -49886,6 +50577,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -49895,6 +50587,7 @@ export namespace Prisma {
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutStatusUpdatesInput = {
@@ -49908,6 +50601,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     timeEntries?: TimeEntryUncheckedCreateNestedManyWithoutProjectInput
@@ -49915,6 +50609,7 @@ export namespace Prisma {
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutStatusUpdatesInput = {
@@ -49937,6 +50632,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -49966,6 +50662,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -50072,6 +50769,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -50081,6 +50779,7 @@ export namespace Prisma {
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutStatusUpdatesInput = {
@@ -50094,6 +50793,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     timeEntries?: TimeEntryUncheckedUpdateManyWithoutProjectNestedInput
@@ -50101,6 +50801,7 @@ export namespace Prisma {
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type UserUpsertWithoutStatusUpdatesInput = {
@@ -50129,6 +50830,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -50158,6 +50860,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -50248,6 +50951,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -50277,6 +50981,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -50303,6 +51008,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -50312,6 +51018,7 @@ export namespace Prisma {
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutTimeEntriesInput = {
@@ -50325,6 +51032,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -50332,11 +51040,41 @@ export namespace Prisma {
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutTimeEntriesInput = {
     where: ProjectWhereUniqueInput
     create: XOR<ProjectCreateWithoutTimeEntriesInput, ProjectUncheckedCreateWithoutTimeEntriesInput>
+  }
+
+  export type SubProjectCreateWithoutTimeEntriesInput = {
+    id?: string
+    projectId: string
+    accountId: string
+    name: string
+    description?: string | null
+    stage?: string
+    budgetHours?: number | null
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type SubProjectUncheckedCreateWithoutTimeEntriesInput = {
+    id?: string
+    projectId: string
+    accountId: string
+    name: string
+    description?: string | null
+    stage?: string
+    budgetHours?: number | null
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type SubProjectCreateOrConnectWithoutTimeEntriesInput = {
+    where: SubProjectWhereUniqueInput
+    create: XOR<SubProjectCreateWithoutTimeEntriesInput, SubProjectUncheckedCreateWithoutTimeEntriesInput>
   }
 
   export type ClientCreateWithoutTimeEntriesInput = {
@@ -50346,6 +51084,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -50368,6 +51107,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -50600,6 +51340,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -50629,6 +51370,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -50661,6 +51403,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -50670,6 +51413,7 @@ export namespace Prisma {
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutTimeEntriesInput = {
@@ -50683,6 +51427,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -50690,6 +51435,42 @@ export namespace Prisma {
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
+  }
+
+  export type SubProjectUpsertWithoutTimeEntriesInput = {
+    update: XOR<SubProjectUpdateWithoutTimeEntriesInput, SubProjectUncheckedUpdateWithoutTimeEntriesInput>
+    create: XOR<SubProjectCreateWithoutTimeEntriesInput, SubProjectUncheckedCreateWithoutTimeEntriesInput>
+    where?: SubProjectWhereInput
+  }
+
+  export type SubProjectUpdateToOneWithWhereWithoutTimeEntriesInput = {
+    where?: SubProjectWhereInput
+    data: XOR<SubProjectUpdateWithoutTimeEntriesInput, SubProjectUncheckedUpdateWithoutTimeEntriesInput>
+  }
+
+  export type SubProjectUpdateWithoutTimeEntriesInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    projectId?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    stage?: StringFieldUpdateOperationsInput | string
+    budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type SubProjectUncheckedUpdateWithoutTimeEntriesInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    projectId?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    stage?: StringFieldUpdateOperationsInput | string
+    budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type ClientUpsertWithoutTimeEntriesInput = {
@@ -50710,6 +51491,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -50732,6 +51514,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -50908,6 +51691,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -50930,6 +51714,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -50957,6 +51742,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -50966,6 +51752,7 @@ export namespace Prisma {
     invoices?: InvoiceCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutEventsInput = {
@@ -50979,6 +51766,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -50986,6 +51774,7 @@ export namespace Prisma {
     invoices?: InvoiceUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutEventsInput = {
@@ -51008,6 +51797,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -51037,6 +51827,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -51169,6 +51960,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -51191,6 +51983,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -51224,6 +52017,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -51233,6 +52027,7 @@ export namespace Prisma {
     invoices?: InvoiceUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutEventsInput = {
@@ -51246,6 +52041,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -51253,6 +52049,7 @@ export namespace Prisma {
     invoices?: InvoiceUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type UserUpsertWithoutCreatedEventsInput = {
@@ -51281,6 +52078,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -51310,6 +52108,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -51451,6 +52250,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -51480,6 +52280,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -51633,6 +52434,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -51662,6 +52464,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -51744,6 +52547,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -51766,6 +52570,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -51793,6 +52598,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -51802,6 +52608,7 @@ export namespace Prisma {
     invoices?: InvoiceCreateNestedManyWithoutProjectInput
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutProposalsInput = {
@@ -51815,6 +52622,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -51822,6 +52630,7 @@ export namespace Prisma {
     invoices?: InvoiceUncheckedCreateNestedManyWithoutProjectInput
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutProposalsInput = {
@@ -51981,6 +52790,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -52003,6 +52813,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -52036,6 +52847,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -52045,6 +52857,7 @@ export namespace Prisma {
     invoices?: InvoiceUpdateManyWithoutProjectNestedInput
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutProposalsInput = {
@@ -52058,6 +52871,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -52065,6 +52879,7 @@ export namespace Prisma {
     invoices?: InvoiceUncheckedUpdateManyWithoutProjectNestedInput
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProposalVersionUpsertWithWhereUniqueWithoutProposalInput = {
@@ -52878,6 +53693,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -52900,6 +53716,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -52927,6 +53744,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -52936,6 +53754,7 @@ export namespace Prisma {
     events?: EventCreateNestedManyWithoutProjectInput
     messages?: MessageCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutInvoicesInput = {
@@ -52949,6 +53768,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -52956,6 +53776,7 @@ export namespace Prisma {
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     messages?: MessageUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutInvoicesInput = {
@@ -53042,6 +53863,7 @@ export namespace Prisma {
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     user: UserCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
     screenshots?: ScreenshotRecordCreateNestedManyWithoutTimeEntryInput
@@ -53052,6 +53874,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -53166,6 +53989,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -53188,6 +54012,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -53221,6 +54046,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -53230,6 +54056,7 @@ export namespace Prisma {
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutInvoicesInput = {
@@ -53243,6 +54070,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -53250,6 +54078,7 @@ export namespace Prisma {
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type InvoiceItemUpsertWithWhereUniqueWithoutInvoiceInput = {
@@ -53435,6 +54264,7 @@ export namespace Prisma {
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     user: UserCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     screenshots?: ScreenshotRecordCreateNestedManyWithoutTimeEntryInput
@@ -53445,6 +54275,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -53625,6 +54456,7 @@ export namespace Prisma {
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     screenshots?: ScreenshotRecordUpdateManyWithoutTimeEntryNestedInput
@@ -53635,6 +54467,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -53970,6 +54803,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -53992,6 +54826,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -54019,6 +54854,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutProjectsInput
@@ -54028,6 +54864,7 @@ export namespace Prisma {
     invoices?: InvoiceCreateNestedManyWithoutProjectInput
     events?: EventCreateNestedManyWithoutProjectInput
     proposals?: ProposalCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectUncheckedCreateWithoutMessagesInput = {
@@ -54041,6 +54878,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     statusUpdates?: StatusUpdateUncheckedCreateNestedManyWithoutProjectInput
@@ -54048,6 +54886,7 @@ export namespace Prisma {
     invoices?: InvoiceUncheckedCreateNestedManyWithoutProjectInput
     events?: EventUncheckedCreateNestedManyWithoutProjectInput
     proposals?: ProposalUncheckedCreateNestedManyWithoutProjectInput
+    assignments?: ClientAssignmentUncheckedCreateNestedManyWithoutProjectsInput
   }
 
   export type ProjectCreateOrConnectWithoutMessagesInput = {
@@ -54070,6 +54909,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -54099,6 +54939,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -54203,6 +55044,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -54225,6 +55067,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -54258,6 +55101,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -54267,6 +55111,7 @@ export namespace Prisma {
     invoices?: InvoiceUpdateManyWithoutProjectNestedInput
     events?: EventUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutMessagesInput = {
@@ -54280,6 +55125,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -54287,6 +55133,7 @@ export namespace Prisma {
     invoices?: InvoiceUncheckedUpdateManyWithoutProjectNestedInput
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type UserUpsertWithoutMessagesInput = {
@@ -54315,6 +55162,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -54344,6 +55192,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -54426,6 +55275,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -54448,6 +55298,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -54481,6 +55332,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -54510,6 +55362,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -54614,6 +55467,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -54636,6 +55490,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -54675,6 +55530,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -54704,6 +55560,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -54926,6 +55783,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -54955,6 +55813,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -55067,6 +55926,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -55096,6 +55956,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -55123,6 +55984,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutUsersInput
@@ -55152,6 +56014,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
     assignedClients?: ClientAssignmentUncheckedCreateNestedManyWithoutUserInput
@@ -55186,6 +56049,7 @@ export namespace Prisma {
     account: AccountCreateNestedOneWithoutTimeEntriesInput
     user: UserCreateNestedOneWithoutTimeEntriesInput
     project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    subProject?: SubProjectCreateNestedOneWithoutTimeEntriesInput
     client?: ClientCreateNestedOneWithoutTimeEntriesInput
     invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
     invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
@@ -55196,6 +56060,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -55244,6 +56109,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutUsersNestedInput
@@ -55273,6 +56139,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -55313,6 +56180,7 @@ export namespace Prisma {
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
@@ -55323,6 +56191,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -55340,6 +56209,78 @@ export namespace Prisma {
     invoiceItems?: InvoiceItemUncheckedUpdateManyWithoutTimeEntryNestedInput
   }
 
+  export type TimeEntryCreateWithoutSubProjectInput = {
+    id?: string
+    description?: string | null
+    deviceId?: string | null
+    lastActivityAt?: Date | string | null
+    startedAt: Date | string
+    stoppedAt?: Date | string | null
+    durationSeconds?: number
+    isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
+    isLocked?: boolean
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    account: AccountCreateNestedOneWithoutTimeEntriesInput
+    user: UserCreateNestedOneWithoutTimeEntriesInput
+    project: ProjectCreateNestedOneWithoutTimeEntriesInput
+    client?: ClientCreateNestedOneWithoutTimeEntriesInput
+    invoice?: InvoiceCreateNestedOneWithoutTimeEntriesInput
+    invoiceItems?: InvoiceItemCreateNestedManyWithoutTimeEntryInput
+    screenshots?: ScreenshotRecordCreateNestedManyWithoutTimeEntryInput
+  }
+
+  export type TimeEntryUncheckedCreateWithoutSubProjectInput = {
+    id?: string
+    accountId: string
+    userId: string
+    projectId: string
+    clientId?: string | null
+    description?: string | null
+    deviceId?: string | null
+    lastActivityAt?: Date | string | null
+    startedAt: Date | string
+    stoppedAt?: Date | string | null
+    durationSeconds?: number
+    isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
+    isLocked?: boolean
+    invoiceId?: string | null
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    invoiceItems?: InvoiceItemUncheckedCreateNestedManyWithoutTimeEntryInput
+    screenshots?: ScreenshotRecordUncheckedCreateNestedManyWithoutTimeEntryInput
+  }
+
+  export type TimeEntryCreateOrConnectWithoutSubProjectInput = {
+    where: TimeEntryWhereUniqueInput
+    create: XOR<TimeEntryCreateWithoutSubProjectInput, TimeEntryUncheckedCreateWithoutSubProjectInput>
+  }
+
+  export type TimeEntryCreateManySubProjectInputEnvelope = {
+    data: TimeEntryCreateManySubProjectInput | TimeEntryCreateManySubProjectInput[]
+    skipDuplicates?: boolean
+  }
+
+  export type TimeEntryUpsertWithWhereUniqueWithoutSubProjectInput = {
+    where: TimeEntryWhereUniqueInput
+    update: XOR<TimeEntryUpdateWithoutSubProjectInput, TimeEntryUncheckedUpdateWithoutSubProjectInput>
+    create: XOR<TimeEntryCreateWithoutSubProjectInput, TimeEntryUncheckedCreateWithoutSubProjectInput>
+  }
+
+  export type TimeEntryUpdateWithWhereUniqueWithoutSubProjectInput = {
+    where: TimeEntryWhereUniqueInput
+    data: XOR<TimeEntryUpdateWithoutSubProjectInput, TimeEntryUncheckedUpdateWithoutSubProjectInput>
+  }
+
+  export type TimeEntryUpdateManyWithWhereWithoutSubProjectInput = {
+    where: TimeEntryScalarWhereInput
+    data: XOR<TimeEntryUpdateManyMutationInput, TimeEntryUncheckedUpdateManyWithoutSubProjectInput>
+  }
+
   export type UserCreateManyAccountInput = {
     id?: string
     email: string
@@ -55355,6 +56296,7 @@ export namespace Prisma {
     employeeId?: string | null
     role?: string
     isActive?: boolean
+    canManageCalendar?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -55366,6 +56308,7 @@ export namespace Prisma {
     email: string
     phone?: string | null
     notes?: string | null
+    isActive?: boolean
     portalTokenHash?: string | null
     portalTokenExpiresAt?: Date | string | null
     createdAt?: Date | string
@@ -55377,6 +56320,7 @@ export namespace Prisma {
     clientId: string
     userId: string
     assignedAt?: Date | string
+    allProjects?: boolean
   }
 
   export type ProjectCreateManyAccountInput = {
@@ -55389,6 +56333,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -55407,6 +56352,7 @@ export namespace Prisma {
     id?: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -55604,6 +56550,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUpdateManyWithoutUserNestedInput
@@ -55632,6 +56579,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     assignedClients?: ClientAssignmentUncheckedUpdateManyWithoutUserNestedInput
@@ -55660,6 +56608,7 @@ export namespace Prisma {
     employeeId?: NullableStringFieldUpdateOperationsInput | string | null
     role?: StringFieldUpdateOperationsInput | string
     isActive?: BoolFieldUpdateOperationsInput | boolean
+    canManageCalendar?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -55671,6 +56620,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55692,6 +56642,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55713,6 +56664,7 @@ export namespace Prisma {
     email?: StringFieldUpdateOperationsInput | string
     phone?: NullableStringFieldUpdateOperationsInput | string | null
     notes?: NullableStringFieldUpdateOperationsInput | string | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     portalTokenHash?: NullableStringFieldUpdateOperationsInput | string | null
     portalTokenExpiresAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -55722,6 +56674,8 @@ export namespace Prisma {
   export type ClientAssignmentUpdateWithoutAccountInput = {
     id?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUpdateManyWithoutAssignmentsNestedInput
     client?: ClientUpdateOneRequiredWithoutAssignmentsNestedInput
     user?: UserUpdateOneRequiredWithoutAssignedClientsNestedInput
   }
@@ -55731,6 +56685,8 @@ export namespace Prisma {
     clientId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUncheckedUpdateManyWithoutAssignmentsNestedInput
   }
 
   export type ClientAssignmentUncheckedUpdateManyWithoutAccountInput = {
@@ -55738,6 +56694,7 @@ export namespace Prisma {
     clientId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
   }
 
   export type ProjectUpdateWithoutAccountInput = {
@@ -55749,6 +56706,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     client?: ClientUpdateOneRequiredWithoutProjectsNestedInput
@@ -55758,6 +56716,7 @@ export namespace Prisma {
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutAccountInput = {
@@ -55770,6 +56729,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -55778,6 +56738,7 @@ export namespace Prisma {
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateManyWithoutAccountInput = {
@@ -55790,6 +56751,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -55840,6 +56802,7 @@ export namespace Prisma {
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
@@ -55850,6 +56813,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -55872,6 +56836,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -56405,12 +57370,14 @@ export namespace Prisma {
     accountId: string
     clientId: string
     assignedAt?: Date | string
+    allProjects?: boolean
   }
 
   export type TimeEntryCreateManyUserInput = {
     id?: string
     accountId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -56512,6 +57479,8 @@ export namespace Prisma {
   export type ClientAssignmentUpdateWithoutUserInput = {
     id?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUpdateManyWithoutAssignmentsNestedInput
     account?: AccountUpdateOneRequiredWithoutClientAssignmentsNestedInput
     client?: ClientUpdateOneRequiredWithoutAssignmentsNestedInput
   }
@@ -56521,6 +57490,8 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     clientId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUncheckedUpdateManyWithoutAssignmentsNestedInput
   }
 
   export type ClientAssignmentUncheckedUpdateManyWithoutUserInput = {
@@ -56528,6 +57499,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     clientId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
   }
 
   export type TimeEntryUpdateWithoutUserInput = {
@@ -56546,6 +57518,7 @@ export namespace Prisma {
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
@@ -56556,6 +57529,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     accountId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -56578,6 +57552,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     accountId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -56847,6 +57822,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     assignedAt?: Date | string
+    allProjects?: boolean
   }
 
   export type ProjectCreateManyClientInput = {
@@ -56859,6 +57835,7 @@ export namespace Prisma {
     liveUrl?: string | null
     budgetHours?: number | null
     hourlyRateCents?: number | null
+    isActive?: boolean
     createdAt?: Date | string
     updatedAt?: Date | string
   }
@@ -56946,6 +57923,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     description?: string | null
     deviceId?: string | null
     lastActivityAt?: Date | string | null
@@ -56964,6 +57942,8 @@ export namespace Prisma {
   export type ClientAssignmentUpdateWithoutClientInput = {
     id?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUpdateManyWithoutAssignmentsNestedInput
     account?: AccountUpdateOneRequiredWithoutClientAssignmentsNestedInput
     user?: UserUpdateOneRequiredWithoutAssignedClientsNestedInput
   }
@@ -56973,6 +57953,8 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    projects?: ProjectUncheckedUpdateManyWithoutAssignmentsNestedInput
   }
 
   export type ClientAssignmentUncheckedUpdateManyWithoutClientInput = {
@@ -56980,6 +57962,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
   }
 
   export type ProjectUpdateWithoutClientInput = {
@@ -56991,6 +57974,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
@@ -57000,6 +57984,7 @@ export namespace Prisma {
     events?: EventUpdateManyWithoutProjectNestedInput
     messages?: MessageUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateWithoutClientInput = {
@@ -57012,6 +57997,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
@@ -57020,6 +58006,7 @@ export namespace Prisma {
     events?: EventUncheckedUpdateManyWithoutProjectNestedInput
     messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
     proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+    assignments?: ClientAssignmentUncheckedUpdateManyWithoutProjectsNestedInput
   }
 
   export type ProjectUncheckedUpdateManyWithoutClientInput = {
@@ -57032,6 +58019,7 @@ export namespace Prisma {
     liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
     budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
     hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -57299,6 +58287,7 @@ export namespace Prisma {
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
     screenshots?: ScreenshotRecordUpdateManyWithoutTimeEntryNestedInput
@@ -57309,6 +58298,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     lastActivityAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -57331,6 +58321,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
     lastActivityAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -57342,6 +58333,66 @@ export namespace Prisma {
     pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
     invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type ProjectUpdateWithoutAssignmentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    stage?: StringFieldUpdateOperationsInput | string
+    stagingUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
+    hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    account?: AccountUpdateOneRequiredWithoutProjectsNestedInput
+    client?: ClientUpdateOneRequiredWithoutProjectsNestedInput
+    statusUpdates?: StatusUpdateUpdateManyWithoutProjectNestedInput
+    timeEntries?: TimeEntryUpdateManyWithoutProjectNestedInput
+    invoices?: InvoiceUpdateManyWithoutProjectNestedInput
+    events?: EventUpdateManyWithoutProjectNestedInput
+    messages?: MessageUpdateManyWithoutProjectNestedInput
+    proposals?: ProposalUpdateManyWithoutProjectNestedInput
+  }
+
+  export type ProjectUncheckedUpdateWithoutAssignmentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    clientId?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    stage?: StringFieldUpdateOperationsInput | string
+    stagingUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
+    hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    statusUpdates?: StatusUpdateUncheckedUpdateManyWithoutProjectNestedInput
+    timeEntries?: TimeEntryUncheckedUpdateManyWithoutProjectNestedInput
+    invoices?: InvoiceUncheckedUpdateManyWithoutProjectNestedInput
+    events?: EventUncheckedUpdateManyWithoutProjectNestedInput
+    messages?: MessageUncheckedUpdateManyWithoutProjectNestedInput
+    proposals?: ProposalUncheckedUpdateManyWithoutProjectNestedInput
+  }
+
+  export type ProjectUncheckedUpdateManyWithoutAssignmentsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    clientId?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    stage?: StringFieldUpdateOperationsInput | string
+    stagingUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    liveUrl?: NullableStringFieldUpdateOperationsInput | string | null
+    budgetHours?: NullableFloatFieldUpdateOperationsInput | number | null
+    hourlyRateCents?: NullableIntFieldUpdateOperationsInput | number | null
+    isActive?: BoolFieldUpdateOperationsInput | boolean
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -57360,6 +58411,7 @@ export namespace Prisma {
     id?: string
     accountId: string
     userId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -57491,6 +58543,7 @@ export namespace Prisma {
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
@@ -57501,6 +58554,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -57523,6 +58577,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -57756,6 +58811,33 @@ export namespace Prisma {
     declineReason?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type ClientAssignmentUpdateWithoutProjectsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+    account?: AccountUpdateOneRequiredWithoutClientAssignmentsNestedInput
+    client?: ClientUpdateOneRequiredWithoutAssignmentsNestedInput
+    user?: UserUpdateOneRequiredWithoutAssignedClientsNestedInput
+  }
+
+  export type ClientAssignmentUncheckedUpdateWithoutProjectsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    clientId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
+  }
+
+  export type ClientAssignmentUncheckedUpdateManyWithoutProjectsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    clientId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    assignedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    allProjects?: BoolFieldUpdateOperationsInput | boolean
   }
 
   export type InvoiceItemCreateManyTimeEntryInput = {
@@ -58006,6 +59088,7 @@ export namespace Prisma {
     accountId: string
     userId: string
     projectId: string
+    subProjectId?: string | null
     clientId?: string | null
     description?: string | null
     deviceId?: string | null
@@ -58101,6 +59184,7 @@ export namespace Prisma {
     account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
     user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
     project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    subProject?: SubProjectUpdateOneWithoutTimeEntriesNestedInput
     client?: ClientUpdateOneWithoutTimeEntriesNestedInput
     invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
     screenshots?: ScreenshotRecordUpdateManyWithoutTimeEntryNestedInput
@@ -58111,6 +59195,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -58133,6 +59218,7 @@ export namespace Prisma {
     accountId?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     projectId?: StringFieldUpdateOperationsInput | string
+    subProjectId?: NullableStringFieldUpdateOperationsInput | string | null
     clientId?: NullableStringFieldUpdateOperationsInput | string | null
     description?: NullableStringFieldUpdateOperationsInput | string | null
     deviceId?: NullableStringFieldUpdateOperationsInput | string | null
@@ -58144,6 +59230,94 @@ export namespace Prisma {
     pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     pausedSeconds?: IntFieldUpdateOperationsInput | number
     isLocked?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TimeEntryCreateManySubProjectInput = {
+    id?: string
+    accountId: string
+    userId: string
+    projectId: string
+    clientId?: string | null
+    description?: string | null
+    deviceId?: string | null
+    lastActivityAt?: Date | string | null
+    startedAt: Date | string
+    stoppedAt?: Date | string | null
+    durationSeconds?: number
+    isRunning?: boolean
+    pausedAt?: Date | string | null
+    pausedSeconds?: number
+    isLocked?: boolean
+    invoiceId?: string | null
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type TimeEntryUpdateWithoutSubProjectInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    deviceId?: NullableStringFieldUpdateOperationsInput | string | null
+    lastActivityAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    durationSeconds?: IntFieldUpdateOperationsInput | number
+    isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
+    isLocked?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    account?: AccountUpdateOneRequiredWithoutTimeEntriesNestedInput
+    user?: UserUpdateOneRequiredWithoutTimeEntriesNestedInput
+    project?: ProjectUpdateOneRequiredWithoutTimeEntriesNestedInput
+    client?: ClientUpdateOneWithoutTimeEntriesNestedInput
+    invoice?: InvoiceUpdateOneWithoutTimeEntriesNestedInput
+    invoiceItems?: InvoiceItemUpdateManyWithoutTimeEntryNestedInput
+    screenshots?: ScreenshotRecordUpdateManyWithoutTimeEntryNestedInput
+  }
+
+  export type TimeEntryUncheckedUpdateWithoutSubProjectInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    projectId?: StringFieldUpdateOperationsInput | string
+    clientId?: NullableStringFieldUpdateOperationsInput | string | null
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    deviceId?: NullableStringFieldUpdateOperationsInput | string | null
+    lastActivityAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    durationSeconds?: IntFieldUpdateOperationsInput | number
+    isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
+    isLocked?: BoolFieldUpdateOperationsInput | boolean
+    invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    invoiceItems?: InvoiceItemUncheckedUpdateManyWithoutTimeEntryNestedInput
+    screenshots?: ScreenshotRecordUncheckedUpdateManyWithoutTimeEntryNestedInput
+  }
+
+  export type TimeEntryUncheckedUpdateManyWithoutSubProjectInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    accountId?: StringFieldUpdateOperationsInput | string
+    userId?: StringFieldUpdateOperationsInput | string
+    projectId?: StringFieldUpdateOperationsInput | string
+    clientId?: NullableStringFieldUpdateOperationsInput | string | null
+    description?: NullableStringFieldUpdateOperationsInput | string | null
+    deviceId?: NullableStringFieldUpdateOperationsInput | string | null
+    lastActivityAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    stoppedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    durationSeconds?: IntFieldUpdateOperationsInput | number
+    isRunning?: BoolFieldUpdateOperationsInput | boolean
+    pausedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    pausedSeconds?: IntFieldUpdateOperationsInput | number
+    isLocked?: BoolFieldUpdateOperationsInput | boolean
+    invoiceId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }

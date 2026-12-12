@@ -16,7 +16,9 @@ import {
   Edit2,
   Trash2,
   AlertCircle,
+  CalendarCheck,
 } from "lucide-react";
+import { ALL_PROJECTS, ProjectAccess, ProjectAccessPicker, projectAccessLabel } from "@/components/forms/ProjectAccessPicker";
 
 interface Employee {
   id: string;
@@ -32,8 +34,9 @@ interface Employee {
   email: string;
   role: "ADMIN" | "EMPLOYEE";
   isActive: boolean;
+  canManageCalendar?: boolean;
   createdAt: string;
-  assignedClients: Array<{ id: string; name: string; company?: string | null }>;
+  assignedClients: Array<{ id: string; name: string; company?: string | null } & ProjectAccess>;
   totalTrackedSeconds: number;
   activeTimer?: {
     id: string;
@@ -47,6 +50,7 @@ interface ClientOption {
   id: string;
   name: string;
   company?: string | null;
+  projects: Array<{ id: string; name: string }>;
 }
 
 export default function EmployeesPage() {
@@ -68,7 +72,10 @@ export default function EmployeesPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"ADMIN" | "EMPLOYEE">("EMPLOYEE");
+  const [canManageCalendar, setCanManageCalendar] = useState(false);
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  // Which projects of each assigned client this person may see, by client id
+  const [projectAccess, setProjectAccess] = useState<Record<string, ProjectAccess>>({});
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -101,7 +108,9 @@ export default function EmployeesPage() {
     setEmail("");
     setPassword("");
     setRole("EMPLOYEE");
+    setCanManageCalendar(false);
     setSelectedClientIds([]);
+    setProjectAccess({});
     setModalError(null);
   };
 
@@ -121,7 +130,11 @@ export default function EmployeesPage() {
     setEmail(emp.email);
     setPassword("");
     setRole(emp.role);
+    setCanManageCalendar(Boolean(emp.canManageCalendar));
     setSelectedClientIds(emp.assignedClients.map((c) => c.id));
+    setProjectAccess(
+      Object.fromEntries(emp.assignedClients.map((c) => [c.id, { allProjects: c.allProjects, projectIds: c.projectIds }]))
+    );
     setModalError(null);
     setShowModal(true);
   };
@@ -140,8 +153,10 @@ export default function EmployeesPage() {
           body: JSON.stringify({
             name,
             role,
+            canManageCalendar,
             ...(password ? { password } : {}),
             assignedClientIds: selectedClientIds,
+            projectAccess: Object.fromEntries(selectedClientIds.map((id) => [id, projectAccess[id] || ALL_PROJECTS])),
           }),
         });
 
@@ -161,7 +176,9 @@ export default function EmployeesPage() {
             email,
             password,
             role,
+            canManageCalendar,
             assignedClientIds: selectedClientIds,
+            projectAccess: Object.fromEntries(selectedClientIds.map((id) => [id, projectAccess[id] || ALL_PROJECTS])),
           }),
         });
 
@@ -174,8 +191,7 @@ export default function EmployeesPage() {
       }
 
       handleCloseModal();
-      invalidateApiCache("/api/employees");
-      invalidateApiCache("/api/clients");
+      invalidateApiCache();
       fetchEmployees(true);
     } catch (err: any) {
       setModalError(err.message || "Failed to save employee");
@@ -192,7 +208,7 @@ export default function EmployeesPage() {
         body: JSON.stringify({ isActive: !emp.isActive }),
       });
       if (res.ok) {
-        invalidateApiCache("/api/employees");
+        invalidateApiCache();
         fetchEmployees(true);
       }
     } catch (err) {
@@ -217,8 +233,7 @@ export default function EmployeesPage() {
       }
 
       setEmpToDelete(null);
-      invalidateApiCache("/api/employees");
-      invalidateApiCache("/api/clients");
+      invalidateApiCache();
       fetchEmployees(true);
     } catch (err: any) {
       alert(err.message || "Error deleting employee");
@@ -303,7 +318,7 @@ export default function EmployeesPage() {
             {employees.length}
           </div>
           <span className="helper-text text-text-secondary">
-            {employees.filter((e) => e.role === "ADMIN").length} Admins •{" "}
+            {employees.filter((e) => e.role === "ADMIN").length} {employees.filter((e) => e.role === "ADMIN").length === 1 ? "Admin" : "Admins"} •{" "}
             {employees.filter((e) => e.role === "EMPLOYEE").length} Staff
           </span>
         </div>
@@ -459,6 +474,14 @@ export default function EmployeesPage() {
                       >
                         {emp.isActive ? "Active" : "Inactive"}
                       </span>
+                      {emp.role !== "ADMIN" && emp.canManageCalendar && (
+                        <span
+                          className="text-[10px] font-medium px-2 py-0.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 inline-flex items-center gap-1"
+                          title="Can create meetings in the Calendar"
+                        >
+                          <CalendarCheck className="w-3 h-3" /> Calendar
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -503,7 +526,15 @@ export default function EmployeesPage() {
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-text-primary border border-border text-xs"
                           >
                             <Building className="w-3 h-3 text-primary" />
-                            <span>{c.name}</span>
+                            <span>
+                              {c.name}
+                              {emp.role !== "ADMIN" && !c.allProjects && (
+                                <span className="text-text-secondary">
+                                  {" "}
+                                  ({projectAccessLabel(c, clients.find((x) => x.id === c.id)?.projects || [])})
+                                </span>
+                              )}
+                            </span>
                           </span>
                         ))}
                       </div>
@@ -652,31 +683,51 @@ export default function EmployeesPage() {
                   onChange={(e) => setRole(e.target.value as "ADMIN" | "EMPLOYEE")}
                   className="form-input body-text"
                 >
-                  <option value="EMPLOYEE">Staff Employee — Access limited to assigned client portfolio</option>
+                  <option value="EMPLOYEE">Staff Employee — Access limited to assigned projects</option>
                   <option value="ADMIN">Agency Admin — Full executive access across all modules</option>
                 </select>
               </div>
 
+              {/* Calendar access: only people with it can create, edit and delete meetings */}
+              <label
+                className={`flex items-start gap-2.5 p-3 rounded-xl border border-border bg-slate-50 ${role === "ADMIN" ? "opacity-70" : "cursor-pointer"}`}
+              >
+                <input
+                  type="checkbox"
+                  data-testid="calendar-access"
+                  checked={role === "ADMIN" || canManageCalendar}
+                  disabled={role === "ADMIN"}
+                  onChange={(e) => setCanManageCalendar(e.target.checked)}
+                  className="mt-0.5 rounded border-border text-primary focus:ring-primary"
+                />
+                <span className="min-w-0">
+                  <span className="block label-text text-text-primary font-medium">Calendar access: can create meetings</span>
+                  <span className="block text-xs text-text-secondary">
+                    {role === "ADMIN"
+                      ? "Admins always have calendar access."
+                      : "Lets this person create, edit and delete meetings. Without it they can view meetings but not create or change them."}
+                  </span>
+                </span>
+              </label>
+
               {/* Client Portfolio Assignment */}
               <div className="pt-2">
                 <label className="block label-text text-text-primary font-medium mb-1.5">
-                  Assign Client Portfolio Access
+                  Assign Clients & Projects
                 </label>
                 <p className="helper-text text-text-secondary mb-2">
-                  Staff employees will only be able to view projects and log working hours for assigned clients.
+                  Tick a client, then choose its projects. Staff only see and log time on the projects chosen here.
                 </p>
 
                 {clients.length === 0 ? (
                   <p className="helper-text text-slate-400 italic">No clients created yet.</p>
                 ) : (
-                  <div className="max-h-44 overflow-y-auto border border-border rounded-xl p-2.5 space-y-1.5 bg-slate-50">
+                  <div className="max-h-64 overflow-y-auto border border-border rounded-xl p-2.5 space-y-1.5 bg-slate-50">
                     {clients.map((c) => {
                       const isChecked = selectedClientIds.includes(c.id);
                       return (
-                        <label
-                          key={c.id}
-                          className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-white transition cursor-pointer"
-                        >
+                        <div key={c.id}>
+                        <label className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-white transition cursor-pointer">
                           <input
                             type="checkbox"
                             checked={isChecked}
@@ -690,6 +741,15 @@ export default function EmployeesPage() {
                             )}
                           </div>
                         </label>
+                        {isChecked && role !== "ADMIN" && (
+                          <ProjectAccessPicker
+                            label={`Projects of ${c.name}`}
+                            projects={c.projects}
+                            value={projectAccess[c.id] || ALL_PROJECTS}
+                            onChange={(value) => setProjectAccess((prev) => ({ ...prev, [c.id]: value }))}
+                          />
+                        )}
+                        </div>
                       );
                     })}
                   </div>

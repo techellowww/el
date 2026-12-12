@@ -2,11 +2,6 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { createDraftProposal, generateAiProposalDraft, deleteProposals } from "@/services/proposalService";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
-
-export function invalidateProposalsCache(accountId: string) {
-  invalidateServerCache(`proposals:${accountId}`);
-}
 
 // GET /api/proposals (Admin only)
 export async function GET(request: Request) {
@@ -16,12 +11,6 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const clientId = searchParams.get("clientId");
   const status = searchParams.get("status");
-
-  const cacheKey = `proposals:${session.accountId}:${clientId || 'all'}:${status || 'all'}`;
-  const cached = getServerCache<any>(cacheKey);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
 
   const whereClause: any = {
     accountId: session.accountId,
@@ -34,8 +23,8 @@ export async function GET(request: Request) {
     where: whereClause,
     orderBy: { createdAt: "desc" },
     include: {
-      client: { select: { id: true, name: true, company: true, email: true } },
-      project: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, company: true, email: true, isActive: true } },
+      project: { select: { id: true, name: true, isActive: true } },
       signature: true,
       versions: {
         orderBy: { versionNumber: "desc" },
@@ -45,7 +34,6 @@ export async function GET(request: Request) {
   });
 
   const responseData = { proposals };
-  setServerCache(cacheKey, responseData, 30000);
   return NextResponse.json(responseData);
 }
 
@@ -102,7 +90,6 @@ export async function POST(request: Request) {
       contentHtml,
     });
 
-    invalidateProposalsCache(session.accountId);
 
     return NextResponse.json({ proposal });
   } catch (err: any) {
@@ -129,7 +116,6 @@ export async function DELETE(request: Request) {
     }
 
     const result = await deleteProposals(ids, session.accountId, session.userId);
-    invalidateProposalsCache(session.accountId);
     return NextResponse.json(result);
   } catch (err: any) {
     console.error("Bulk delete proposals error:", err);

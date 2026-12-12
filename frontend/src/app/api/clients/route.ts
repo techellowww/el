@@ -3,12 +3,7 @@ import { requireSession } from "@/lib/api";
 import { getAccessibleClients } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import { generateSecureToken, hashToken } from "@/lib/auth/token";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
-
-export function invalidateClientsCache(accountId: string) {
-  invalidateServerCache(`clients:${accountId}`);
-}
 
 export function extractClientChatLink(c: any): string | null {
   if (c?.chatLink) return c.chatLink;
@@ -18,24 +13,19 @@ export function extractClientChatLink(c: any): string | null {
 }
 
 // GET /api/clients
-// Admin sees all clients in account, Employee sees only assigned clients
+// Active clients only: every one in the account for an Admin, assigned ones for an Employee.
+// ?include=inactive (Admin, Clients page) adds the inactive ones.
 export async function GET(request: Request) {
   const session = await requireSession(request);
   if (session instanceof NextResponse) return session;
 
-  const cacheKey = `clients:${session.accountId}:${session.role}:${session.role === "EMPLOYEE" ? session.userId : "all"}`;
-  const cached = getServerCache<any>(cacheKey);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
-
-  const clients = await getAccessibleClients(session);
+  const includeInactive = new URL(request.url).searchParams.get("include") === "inactive";
+  const clients = await getAccessibleClients(session, includeInactive);
   const enrichedClients = clients.map((c: any) => ({
     ...c,
     chatLink: (c as any).chatLink || extractClientChatLink(c),
   }));
   const responseData = { clients: enrichedClients };
-  setServerCache(cacheKey, responseData, 30000);
   return NextResponse.json(responseData);
 }
 
@@ -122,7 +112,6 @@ export async function POST(request: Request) {
       },
     });
 
-    invalidateClientsCache(session.accountId);
 
     return NextResponse.json({
       client: {

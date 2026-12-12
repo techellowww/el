@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { errorResponse, requireSession } from "@/lib/api";
 import { requireClientAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
-import { invalidateClientsCache } from "@/app/api/clients/route";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
+import { readProjectAccess, saveAssignment } from "@/services/clientAssignments";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
 
 export async function GET(
@@ -12,6 +12,11 @@ export async function GET(
 ) {
   const session = await requireSession(request);
   if (session instanceof NextResponse) return session;
+
+  // Client details are for Admins only
+  if (session.role !== "ADMIN") {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  }
 
   const { id } = await params;
 
@@ -41,7 +46,6 @@ export async function GET(
       if (match) chatLink = match[1].trim();
     }
 
-    invalidateClientsCache(session.accountId);
 
     return NextResponse.json({
       client: {
@@ -66,7 +70,7 @@ export async function PATCH(
   try {
     await requireClientAccess(session, id);
     const body = await request.json();
-    const { name, company, email, phone, notes, chatLink, assignedUserIds } = body;
+    const { name, company, email, phone, notes, chatLink, assignedUserIds, isActive } = body;
 
     if (name !== undefined && !name.trim()) {
       return NextResponse.json({ error: "Client name is required" }, { status: 400 });
@@ -107,16 +111,14 @@ export async function PATCH(
       // If assignedUserIds is provided, sync team assignments
       if (validAssignedUserIds) {
         await tx.clientAssignment.deleteMany({
-          where: { clientId: id },
+          where: { clientId: id, userId: { notIn: validAssignedUserIds } },
         });
-
-        if (validAssignedUserIds.length > 0) {
-          await tx.clientAssignment.createMany({
-            data: validAssignedUserIds.map((userId: string) => ({
-              accountId: session.accountId,
-              clientId: id,
-              userId,
-            })),
+        for (const userId of validAssignedUserIds) {
+          await saveAssignment(tx, {
+            accountId: session.accountId,
+            clientId: id,
+            userId,
+            access: readProjectAccess(body, userId),
           });
         }
       }
@@ -129,6 +131,7 @@ export async function PATCH(
           email: email !== undefined ? email.trim() : undefined,
           phone: phone !== undefined ? phone?.trim() || null : undefined,
           notes: updatedNotes !== undefined ? updatedNotes || null : undefined,
+          isActive: typeof isActive === "boolean" ? isActive : undefined,
         },
         include: {
           assignments: {
@@ -149,7 +152,7 @@ export async function PATCH(
           action: "UPDATE",
           entityType: "CLIENT",
           entityId: id,
-          details: JSON.stringify({ name: client.name, email: client.email }),
+          details: JSON.stringify({ name: client.name, email: client.email, isActive: client.isActive }),
         },
       });
 
@@ -179,7 +182,6 @@ export async function PATCH(
       } catch {}
     }
 
-    invalidateClientsCache(session.accountId);
 
     return NextResponse.json({
       client: {
@@ -305,7 +307,6 @@ export async function DELETE(
       });
     });
 
-    invalidateClientsCache(session.accountId);
 
     return NextResponse.json({
       success: true,

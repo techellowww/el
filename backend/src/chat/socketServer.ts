@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { getChannelStats } from '../lib/chatStats';
 import jwt from 'jsonwebtoken';
 import { requireJwtSecret } from '../lib/jwtSecret';
+import { employeeCanUseConversation, employeeProjectWhere } from '../lib/projectAccess';
 
 /** JWT secret shared with the Next.js app (JWT_SECRET, else derived from the database URL; never a fixed value). */
 const getJwtSecret = requireJwtSecret;
@@ -339,6 +340,7 @@ export function initChatSocketServer(httpServer: HttpServer) {
         const clientWhere: any = {
           accountId: user.accountId,
           OR: [{ company: null }, { company: { not: '__INTERNAL_GENERAL_TEAM__' } }],
+          isActive: true,
         };
         if (user.role === 'EMPLOYEE') {
           clientWhere.assignments = {
@@ -351,6 +353,7 @@ export function initChatSocketServer(httpServer: HttpServer) {
           orderBy: { name: 'asc' },
           include: {
             projects: {
+              where: { isActive: true, ...(user.role === 'EMPLOYEE' ? employeeProjectWhere(user.id) : {}) },
               orderBy: { name: 'asc' },
             },
           },
@@ -551,35 +554,7 @@ export function initChatSocketServer(httpServer: HttpServer) {
 
         // Employee access control: only staff assigned to this client can join/view
         if (user.role === 'EMPLOYEE' && conversationId !== 'general') {
-          let targetClientId = conversationId;
-          const proj = await prisma.project.findFirst({
-            where: { id: conversationId, accountId: user.accountId },
-            select: { clientId: true },
-          });
-          if (proj) {
-            targetClientId = proj.clientId;
-          } else {
-            const client = await prisma.client.findFirst({
-              where: { id: conversationId, accountId: user.accountId },
-              select: { id: true },
-            });
-            if (!client) {
-              if (typeof ack === 'function') ack({ success: false, error: 'Channel not found' });
-              socket.emit('error', { message: 'Channel not found' });
-              return;
-            }
-          }
-
-          const assignment = await prisma.clientAssignment.findUnique({
-            where: {
-              clientId_userId: {
-                clientId: targetClientId,
-                userId: user.id,
-              },
-            },
-          });
-
-          if (!assignment) {
+          if (!(await employeeCanUseConversation(user, conversationId))) {
             const errorMsg = 'Access denied: You are not assigned to this client.';
             if (typeof ack === 'function') ack({ success: false, error: errorMsg });
             socket.emit('error', { message: errorMsg });
@@ -729,16 +704,7 @@ export function initChatSocketServer(httpServer: HttpServer) {
 
           // Employee access control: unassigned employees cannot post messages to this client
           if (user.role === 'EMPLOYEE' && conversationId !== 'general') {
-            const assignment = await prisma.clientAssignment.findUnique({
-              where: {
-                clientId_userId: {
-                  clientId: targetClientId,
-                  userId: user.id,
-                },
-              },
-            });
-
-            if (!assignment) {
+            if (!(await employeeCanUseConversation(user, conversationId))) {
               const errorMsg = 'Access denied: You are not assigned to this client conversation.';
               if (typeof ack === 'function') ack({ success: false, error: errorMsg });
               socket.emit('error', { message: errorMsg });
@@ -804,23 +770,7 @@ export function initChatSocketServer(httpServer: HttpServer) {
       async ({ conversationId }: { conversationId: string }, ack?: (data: any) => void) => {
         try {
           if (user.role === 'EMPLOYEE' && conversationId !== 'general') {
-            let targetClientId = conversationId;
-            const proj = await prisma.project.findFirst({
-              where: { id: conversationId, accountId: user.accountId },
-              select: { clientId: true },
-            });
-            if (proj) {
-              targetClientId = proj.clientId;
-            }
-            const assignment = await prisma.clientAssignment.findUnique({
-              where: {
-                clientId_userId: {
-                  clientId: targetClientId,
-                  userId: user.id,
-                },
-              },
-            });
-            if (!assignment) {
+            if (!(await employeeCanUseConversation(user, conversationId))) {
               if (typeof ack === 'function') ack({ success: false, error: 'Access denied' });
               return;
             }
@@ -840,23 +790,7 @@ export function initChatSocketServer(httpServer: HttpServer) {
       async ({ conversationId, isTyping }: { conversationId: string; isTyping: boolean }) => {
         if (!conversationId) return;
         if (user.role === 'EMPLOYEE' && conversationId !== 'general') {
-          let targetClientId = conversationId;
-          const proj = await prisma.project.findFirst({
-            where: { id: conversationId, accountId: user.accountId },
-            select: { clientId: true },
-          });
-          if (proj) {
-            targetClientId = proj.clientId;
-          }
-          const assignment = await prisma.clientAssignment.findUnique({
-            where: {
-              clientId_userId: {
-                clientId: targetClientId,
-                userId: user.id,
-              },
-            },
-          });
-          if (!assignment) return;
+          if (!(await employeeCanUseConversation(user, conversationId))) return;
         }
         socket.to(roomForConversation(user.accountId, conversationId)).emit('user_typing', {
           conversationId,

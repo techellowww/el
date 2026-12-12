@@ -15,6 +15,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const byMethod = (created: string, updated: string, deleted: string) => ({ method }: { method: string }) =>
   method === "POST" ? created : method === "DELETE" ? deleted : updated;
 
+/** The Active / Inactive dropdown sends nothing but isActive */
+const isStatusChange = (body: any) => typeof body?.isActive === "boolean" && Object.keys(body).length === 1;
+
 const RULES: Rule[] = [
   // Silent: sign-in, background work, automatic calls and chat sends
   { pattern: /^auth\/(login|logout)$/, message: () => null },
@@ -49,21 +52,28 @@ const RULES: Rule[] = [
 
   // Clients
   { pattern: /^clients$/, message: () => "Client created successfully" },
-  { pattern: /^clients\/[^/]+$/, message: byMethod("Client created successfully", "Client updated successfully", "Client deleted successfully") },
+  {
+    pattern: /^clients\/[^/]+$/,
+    message: ({ method, body }) => {
+      if (method === "DELETE") return "Client deleted successfully";
+      return isStatusChange(body) ? `Client marked ${body.isActive ? "active" : "inactive"}` : "Client updated successfully";
+    },
+  },
 
-  // Projects, sub-projects, status updates
+  // Projects, sub tasks, status updates
   { pattern: /^projects$/, message: () => "Project created successfully" },
   {
     pattern: /^projects\/[^/]+$/,
     message: ({ method, body }) => {
       if (method === "DELETE") return "Project deleted successfully";
+      if (isStatusChange(body)) return `Project marked ${body.isActive ? "active" : "inactive"}`;
       const keys = Object.keys(body || {});
       if (keys.length > 0 && keys.every((k) => k === "stage" || k === "stagingUrl")) return "Project stage updated";
       return "Project updated successfully";
     },
   },
-  { pattern: /^projects\/[^/]+\/sub-projects$/, message: () => "Sub-project created successfully" },
-  { pattern: /^projects\/[^/]+\/sub-projects\/[^/]+$/, message: byMethod("Sub-project created successfully", "Sub-project updated successfully", "Sub-project deleted successfully") },
+  { pattern: /^projects\/[^/]+\/sub-projects$/, message: () => "Sub task created successfully" },
+  { pattern: /^projects\/[^/]+\/sub-projects\/[^/]+$/, message: byMethod("Sub task created successfully", "Sub task updated successfully", "Sub task deleted successfully") },
   {
     pattern: /^projects\/[^/]+\/updates$/,
     message: ({ body }) => (body?.notifyClient ? "Status update posted and client notified" : "Status update posted"),

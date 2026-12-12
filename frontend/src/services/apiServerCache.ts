@@ -1,7 +1,7 @@
 /**
- * In-memory server-side cache for high-frequency API endpoints.
- * Operates across serverless function invocations on warm lambdas and during local runtime.
- * Automatically handles TTL expiry and targeted invalidation.
+ * In-memory server-side cache, used only for agency branding (read on every page, rarely changed).
+ * Do not cache record lists here: each serverless instance has its own copy, so a change made through
+ * another instance or route would keep showing old data. The browser cache (lib/apiCache.ts) covers those.
  */
 
 interface CacheEntry<T> {

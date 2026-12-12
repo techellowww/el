@@ -28,7 +28,7 @@ export async function PATCH(
     const { name, description, stage, budgetHours } = body;
 
     if (name !== undefined && !name.trim()) {
-      return NextResponse.json({ error: 'Sub-project name cannot be empty' }, { status: 400 });
+      return NextResponse.json({ error: 'Sub task name cannot be empty' }, { status: 400 });
     }
 
     const updated = await updateSubProject(subId, session.accountId, {
@@ -39,7 +39,7 @@ export async function PATCH(
     });
 
     if (!updated) {
-      return NextResponse.json({ error: 'Sub-project not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Sub task not found' }, { status: 404 });
     }
 
     await prisma.auditLog.create({
@@ -59,9 +59,9 @@ export async function PATCH(
 
     return NextResponse.json({ subProject: updated });
   } catch (err: any) {
-    console.error('Error updating sub-project:', err);
+    console.error('Error updating sub task:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to update sub-project' },
+      { error: err?.message || 'Failed to update sub task' },
       { status: 500 }
     );
   }
@@ -87,7 +87,7 @@ export async function DELETE(
   try {
     const success = await deleteSubProject(subId, session.accountId);
     if (!success) {
-      return NextResponse.json({ error: 'Sub-project not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Sub task not found' }, { status: 404 });
     }
 
     await prisma.auditLog.create({
@@ -101,11 +101,11 @@ export async function DELETE(
       },
     });
 
-    return NextResponse.json({ success: true, message: 'Sub-project deleted successfully' });
+    return NextResponse.json({ success: true, message: 'Sub task deleted successfully' });
   } catch (err: any) {
-    console.error('Error deleting sub-project:', err);
+    console.error('Error deleting sub task:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to delete sub-project' },
+      { error: err?.message || 'Failed to delete sub task' },
       { status: 500 }
     );
   }

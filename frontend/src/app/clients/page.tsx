@@ -7,6 +7,8 @@ import { useAuthStore, useChatStore } from "@/lib/store";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { ListFilters } from "@/components/ui/ListFilters";
+import { StatusSelect, STATUS_FILTER_OPTIONS, matchesStatus } from "@/components/ui/StatusSelect";
+import { ALL_PROJECTS, ProjectAccess, ProjectAccessPicker, projectAccessLabel } from "@/components/forms/ProjectAccessPicker";
 import {
   Users,
   Plus,
@@ -26,11 +28,19 @@ import {
 } from "lucide-react";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
 
+// This page is the only one that lists inactive clients (Admins only)
+const CLIENTS_URL = "/api/clients?include=inactive";
+
+const assignmentAccess = (a: any): ProjectAccess => ({
+  allProjects: a.allProjects,
+  projectIds: (a.projects || []).map((p: any) => p.id),
+});
+
 export default function ClientsPage() {
   const { user } = useAuthStore();
   // Live unread chat counts per conversation (client channel + its project channels), kept by the chat drawer
   const unreadCounts = useChatStore((s) => s.unreadCounts);
-  const cachedClients = getCachedData<{ clients: any[] }>("/api/clients")?.clients;
+  const cachedClients = getCachedData<{ clients: any[] }>(CLIENTS_URL)?.clients;
   const cachedEmployees = getCachedData<{ employees: any[] }>("/api/employees")?.employees;
   const [clients, setClients] = useState<any[]>(() => cachedClients || []);
   const [employees, setEmployees] = useState<any[]>(() => cachedEmployees || []);
@@ -59,6 +69,8 @@ export default function ClientsPage() {
   const [editNotes, setEditNotes] = useState("");
   const [editChatLink, setEditChatLink] = useState("");
   const [editUserIds, setEditUserIds] = useState<string[]>([]);
+  // Which of the client's projects each assigned employee may see, by employee id
+  const [editAccess, setEditAccess] = useState<Record<string, ProjectAccess>>({});
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
 
@@ -95,12 +107,13 @@ export default function ClientsPage() {
     setEditNotes("");
     setEditChatLink("");
     setEditUserIds([]);
+    setEditAccess({});
     setUpdateError(null);
   };
 
   const fetchClients = async (forceRefresh = false) => {
     try {
-      const data = await cachedFetch<{ clients: any[] }>("/api/clients", { forceRefresh });
+      const data = await cachedFetch<{ clients: any[] }>(CLIENTS_URL, { forceRefresh });
       setClients(data.clients || []);
     } catch (err) {
       console.error("Failed to fetch clients:", err);
@@ -148,7 +161,7 @@ export default function ClientsPage() {
       const data = await res.json();
       if (res.ok) {
         setCreatedResult(data);
-        invalidateApiCache("/api/clients");
+        invalidateApiCache();
         fetchClients(true);
       } else {
         setCreateError(data.error || "Failed to create client");
@@ -171,6 +184,9 @@ export default function ClientsPage() {
     setEditUserIds(
       client.assignments?.map((a: any) => a.user?.id || a.userId).filter(Boolean) || []
     );
+    setEditAccess(
+      Object.fromEntries((client.assignments || []).map((a: any) => [a.userId, assignmentAccess(a)]))
+    );
     setUpdateError(null);
   };
 
@@ -192,13 +208,14 @@ export default function ClientsPage() {
           notes: editNotes,
           chatLink: editChatLink.trim() || undefined,
           assignedUserIds: editUserIds,
+          projectAccess: Object.fromEntries(editUserIds.map((id) => [id, editAccess[id] || ALL_PROJECTS])),
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
         setEditingClient(null);
-        invalidateApiCache("/api/clients");
+        invalidateApiCache();
         fetchClients(true);
       } else {
         setUpdateError(data.error || "Failed to update client");
@@ -225,7 +242,7 @@ export default function ClientsPage() {
         const deletedId = clientToDelete.id;
         setClientToDelete(null);
         setClients((prev) => prev.filter((c) => c.id !== deletedId));
-        invalidateApiCache("/api/clients");
+        invalidateApiCache();
         await fetchClients(true);
       } else {
         setDeleteError(data.error || "Failed to delete client");
@@ -257,18 +274,35 @@ export default function ClientsPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [memberFilter, setMemberFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
+  const handleStatusChange = async (id: string, isActive: boolean) => {
+    const res = await fetch(`/api/clients/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      alert("Could not change the client's status. Please try again.");
+      return;
+    }
+    invalidateApiCache();
+    fetchClients(true);
+  };
+
   const allClients = newestFirst(
     clients.filter((c) => c.company !== GENERAL_TEAM_COMPANY)
   );
 
   const displayClients = allClients.filter((c) => {
     const memberIds = (c.assignments || []).map((a: any) => a.user?.id || a.userId);
+    if (!matchesStatus(statusFilter, c.isActive)) return false;
     if (memberFilter === "NONE" && memberIds.length > 0) return false;
     if (memberFilter !== "ALL" && memberFilter !== "NONE" && !memberIds.includes(memberFilter)) return false;
     return matchesSearch(searchQuery, c.name, c.company, c.email, c.phone);
   });
   // A newly created record is first in the list, so its id also sends the pager back to page 1
-  const pager = usePagination(displayClients, 10, `${searchQuery}|${memberFilter}|${displayClients[0]?.id}`);
+  const pager = usePagination(displayClients, 10, `${searchQuery}|${memberFilter}|${statusFilter}|${displayClients[0]?.id}`);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -315,6 +349,13 @@ export default function ClientsPage() {
           isAdmin
             ? [
                 {
+                  label: "Filter by status",
+                  value: statusFilter,
+                  onChange: setStatusFilter,
+                  allLabel: "Active & inactive",
+                  options: STATUS_FILTER_OPTIONS,
+                },
+                {
                   label: "Filter by team member",
                   value: memberFilter,
                   onChange: setMemberFilter,
@@ -341,14 +382,21 @@ export default function ClientsPage() {
         <ListScroll pager={pager} className="-mx-1 p-1">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {pager.pageItems.map((c) => {
-            const assignedMembers = c.assignments?.map((a: any) => a.user?.name).filter(Boolean) || [];
+            // "Sam (2 projects)"; no note for people who see every project
+            const assignedMembers = (c.assignments || [])
+              .filter((a: any) => a.user?.name)
+              .map((a: any) =>
+                a.allProjects || a.user.role === "ADMIN"
+                  ? a.user.name
+                  : `${a.user.name} (${projectAccessLabel(assignmentAccess(a), c.projects || [])})`
+              );
             return (
               <div
                 key={c.id}
-                className="p-4 sm:p-6 rounded-card bg-white border border-border hover:shadow-md transition shadow-sm space-y-3.5 sm:space-y-4 flex flex-col justify-between"
+                className={`p-4 sm:p-6 rounded-card border border-border hover:shadow-md transition shadow-sm space-y-3.5 sm:space-y-4 flex flex-col justify-between ${c.isActive ? "bg-white" : "bg-slate-100"}`}
               >
                 <div className="space-y-3.5">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className={`flex ${isAdmin ? "flex-col sm:flex-row md:flex-col xl:flex-row" : ""} items-start justify-between gap-3`}>
                     <div className="min-w-0 flex-1">
                       <h3 className="card-title text-text-primary break-words">{c.name}</h3>
                       {c.company && (
@@ -360,8 +408,11 @@ export default function ClientsPage() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      {isAdmin && (
+                        <StatusSelect name={c.name} isActive={c.isActive} onChange={(active) => handleStatusChange(c.id, active)} />
+                      )}
                       <span className="label-text text-text-secondary bg-slate-100 px-2.5 py-1 rounded-full border border-border">
-                        {c.projects?.length || 0} Projects
+                        {c.projects?.length || 0} {(c.projects?.length || 0) === 1 ? "Project" : "Projects"}
                       </span>
 
                       {isAdmin && (
@@ -429,37 +480,39 @@ export default function ClientsPage() {
                 <div className="pt-2 border-t border-border flex items-center justify-between helper-text gap-2">
                   <div className="flex items-center gap-1.5 text-text-secondary min-w-0 flex-1">
                     <UserCheck className="w-3.5 h-3.5 text-success shrink-0" />
-                    <span className="helper-text truncate">
+                    <span className="helper-text truncate" title={assignedMembers.join(", ")}>
                       {assignedMembers.length > 0
                         ? `Assigned: ${assignedMembers.join(", ")}`
                         : "No specific team assigned"}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      useChatStore.getState().setActiveConvId(c.id);
-                      useChatStore.getState().setIsOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-primary text-xs font-semibold border border-blue-200 transition cursor-pointer shrink-0"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Chat</span>
-                    {(() => {
-                      const unread =
-                        (unreadCounts[c.id] || 0) +
-                        (c.projects || []).reduce((sum: number, p: any) => sum + (unreadCounts[p.id] || 0), 0);
-                      return unread > 0 ? (
-                        <span
-                          data-testid={`client-unread-${c.id}`}
-                          className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center"
-                          title={`${unread} unread message${unread === 1 ? "" : "s"}`}
-                        >
-                          {unread > 99 ? "99+" : unread}
-                        </span>
-                      ) : null;
-                    })()}
-                  </button>
+                  {c.isActive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        useChatStore.getState().setActiveConvId(c.id);
+                        useChatStore.getState().setIsOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-primary text-xs font-semibold border border-blue-200 transition cursor-pointer shrink-0"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Chat</span>
+                      {(() => {
+                        const unread =
+                          (unreadCounts[c.id] || 0) +
+                          (c.projects || []).reduce((sum: number, p: any) => sum + (unreadCounts[p.id] || 0), 0);
+                        return unread > 0 ? (
+                          <span
+                            data-testid={`client-unread-${c.id}`}
+                            className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center"
+                            title={`${unread} unread message${unread === 1 ? "" : "s"}`}
+                          >
+                            {unread > 99 ? "99+" : unread}
+                          </span>
+                        ) : null;
+                      })()}
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -641,6 +694,9 @@ export default function ClientsPage() {
                     <label className="block label-text text-text-primary font-medium mb-1.5">
                       Assign Team Members
                     </label>
+                    <p className="helper-text text-text-secondary mb-2">
+                      They will see every project you add for this client. To choose projects for each person, edit the client later.
+                    </p>
                     <div className="space-y-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-xl bg-slate-50">
                       {employees.map((emp) => (
                         <label
@@ -654,7 +710,9 @@ export default function ClientsPage() {
                             className="rounded border-border text-primary focus:ring-primary"
                           />
                           <span className="font-medium text-text-primary">{emp.name}</span>
-                          <span className="text-xs text-text-secondary">({emp.email})</span>
+                          <span className="text-xs text-text-secondary min-w-0 truncate">
+                            {emp.role === "ADMIN" ? "(Admin, sees all projects)" : `(${emp.email})`}
+                          </span>
                         </label>
                       ))}
                     </div>
@@ -802,23 +860,35 @@ export default function ClientsPage() {
               {employees.length > 0 && (
                 <div>
                   <label className="block label-text text-text-primary font-medium mb-1.5">
-                    Assigned Team Members
+                    Assigned Team Members & Projects
                   </label>
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-xl bg-slate-50">
+                  <p className="helper-text text-text-secondary mb-2">
+                    Tick an employee, then choose which projects they can work on.
+                  </p>
+                  <div className="space-y-1.5 max-h-64 overflow-y-auto p-2 border border-border rounded-xl bg-slate-50">
                     {employees.map((emp) => (
-                      <label
-                        key={emp.id}
-                        className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white text-text-secondary hover:text-text-primary cursor-pointer text-sm"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={editUserIds.includes(emp.id)}
-                          onChange={() => toggleUserAssignment(emp.id, true)}
-                          className="rounded border-border text-primary focus:ring-primary"
-                        />
-                        <span className="font-medium text-text-primary">{emp.name}</span>
-                        <span className="text-xs text-text-secondary">({emp.email})</span>
-                      </label>
+                      <div key={emp.id}>
+                        <label className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white text-text-secondary hover:text-text-primary cursor-pointer text-sm">
+                          <input
+                            type="checkbox"
+                            checked={editUserIds.includes(emp.id)}
+                            onChange={() => toggleUserAssignment(emp.id, true)}
+                            className="rounded border-border text-primary focus:ring-primary"
+                          />
+                          <span className="font-medium text-text-primary">{emp.name}</span>
+                          <span className="text-xs text-text-secondary min-w-0 truncate">
+                            {emp.role === "ADMIN" ? "(Admin, sees all projects)" : `(${emp.email})`}
+                          </span>
+                        </label>
+                        {editUserIds.includes(emp.id) && emp.role !== "ADMIN" && (
+                          <ProjectAccessPicker
+                            label={`Projects for ${emp.name}`}
+                            projects={editingClient.projects || []}
+                            value={editAccess[emp.id] || ALL_PROJECTS}
+                            onChange={(value) => setEditAccess((prev) => ({ ...prev, [emp.id]: value }))}
+                          />
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>

@@ -11,6 +11,7 @@ import {
   validateAttachment,
 } from "@/services/chatShared";
 import { EXCLUDE_GENERAL_TEAM } from "@/constants";
+import { assignmentCovers } from "@/services/clientAssignments";
 
 const HISTORY_LIMIT = 100;
 
@@ -44,8 +45,9 @@ async function resolveChannel(session: { accountId: string; userId: string; role
   if (session.role === "EMPLOYEE") {
     const assignment = await prisma.clientAssignment.findUnique({
       where: { clientId_userId: { clientId, userId: session.userId } },
+      include: { projects: { select: { id: true } } },
     });
-    if (!assignment) {
+    if (!assignment || !assignmentCovers(assignment, projectId)) {
       return { ok: false, status: 403, error: "Access denied: You are not assigned to this client conversation." };
     }
   }

@@ -19,8 +19,10 @@ import {
   Loader2,
   AlertCircle,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/MiniModal";
+import { EditProposalModal } from "@/components/forms/EditProposalModal";
 
 interface PriceItem {
   name: string;
@@ -67,6 +69,8 @@ export default function ProposalsPage() {
 
   // Deletion States
   const [proposalToDelete, setProposalToDelete] = useState<any | null>(null);
+  // Draft being edited (title and content) before it is sent
+  const [editingProposalId, setEditingProposalId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Bulk Selection States
@@ -216,7 +220,7 @@ export default function ProposalsPage() {
       handleCloseModal();
       setSuccessMsg("Draft proposal created successfully!");
       setTimeout(() => setSuccessMsg(null), 4000);
-      invalidateApiCache("/api/proposals");
+      invalidateApiCache();
       fetchProposals(true);
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to create proposal");
@@ -244,7 +248,7 @@ export default function ProposalsPage() {
 
       setSuccessMsg(`Proposal "${data.proposal.title}" sent to client!`);
       setTimeout(() => setSuccessMsg(null), 5000);
-      invalidateApiCache("/api/proposals");
+      invalidateApiCache();
       fetchProposals(true);
     } catch (err: any) {
       alert(err.message || "Failed to send proposal");
@@ -267,7 +271,7 @@ export default function ProposalsPage() {
       setSuccessMsg(`Proposal "${proposalToDelete.title}" deleted.`);
       setTimeout(() => setSuccessMsg(null), 4000);
       setProposalToDelete(null);
-      invalidateApiCache("/api/proposals");
+      invalidateApiCache();
       fetchProposals(true);
     } catch (err: any) {
       alert(err.message || "Failed to delete proposal");
@@ -325,7 +329,7 @@ export default function ProposalsPage() {
       setTimeout(() => setSuccessMsg(null), 4000);
       setSelectedIds([]);
       setShowBulkDeleteModal(false);
-      invalidateApiCache("/api/proposals");
+      invalidateApiCache();
       fetchProposals(true);
     } catch (err: any) {
       alert(err.message || "Failed to delete proposals");
@@ -580,6 +584,27 @@ export default function ProposalsPage() {
                       </td>
                       <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                         {prop.status === "DRAFT" && (
+                          <>
+                            <button
+                              onClick={() => setEditingProposalId(prop.id)}
+                              className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition cursor-pointer"
+                              title="Edit draft proposal"
+                              aria-label="Edit draft proposal"
+                            >
+                              <Pencil className="w-3 h-3 inline" />
+                            </button>
+                            <a
+                              href={`/proposals/${prop.id}/preview`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition inline-flex items-center"
+                              title="Preview what the client sees"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </>
+                        )}
+                        {prop.status === "DRAFT" && (
                           <button
                             onClick={() => handleSendProposal(prop.id)}
                             disabled={sendingId === prop.id}
@@ -773,7 +798,7 @@ export default function ProposalsPage() {
                   {/* Fixed Price Table Items */}
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-blue-950">Fixed Price Table Items (Section 6 Rule)</span>
+                      <span className="text-xs font-bold text-blue-950">Fixed Price Table Items</span>
                       <button
                         type="button"
                         onClick={handleAddPriceItem}
@@ -884,6 +909,19 @@ export default function ProposalsPage() {
         </div>
       )}
       {/* Confirm Delete Proposal Modal */}
+      {editingProposalId && (
+        <EditProposalModal
+          proposalId={editingProposalId}
+          onClose={() => setEditingProposalId(null)}
+          onSaved={(savedTitle) => {
+            setEditingProposalId(null);
+            setSuccessMsg(`Proposal "${savedTitle}" updated.`);
+            setTimeout(() => setSuccessMsg(null), 5000);
+            invalidateApiCache();
+            fetchProposals(true);
+          }}
+        />
+      )}
       <ConfirmModal
         open={!!proposalToDelete}
         variant="error"

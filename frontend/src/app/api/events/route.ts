@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { requireClientAccess } from "@/lib/auth/access";
+import { employeeProjectWhere, requireClientAccess, userCanManageCalendar } from "@/lib/auth/access";
+import { assignmentCovers } from "@/services/clientAssignments";
 import { createCalendarEvent } from "@/services/calendarService";
 
 // GET /api/events (Admin & Employee)
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
     accountId: session.accountId,
   };
 
-  // Employees only see events for clients assigned to them or created by them
+  // Employees only see events of their projects, of their clients without a project, created by them or inviting them
   if (session.role === "EMPLOYEE") {
     whereClause.OR = [
       { createdById: session.userId },
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
             some: { userId: session.userId },
           },
         },
+        AND: { OR: [{ projectId: null }, { project: employeeProjectWhere(session.userId) }] },
       },
       {
         attendees: {
@@ -81,6 +83,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!(await userCanManageCalendar(session))) {
+      return NextResponse.json(
+        { error: "You don't have calendar access. Ask an admin to allow you to create meetings." },
+        { status: 403 }
+      );
+    }
+
     // Requirement: Assigned user / employee creates meeting -> Project is mandatory
     if (session.role === "EMPLOYEE" && !projectId) {
       return NextResponse.json(
@@ -122,7 +131,7 @@ export async function POST(request: Request) {
           client: {
             include: {
               assignments: {
-                select: { userId: true },
+                select: { userId: true, allProjects: true, projects: { select: { id: true } } },
               },
             },
           },
@@ -136,11 +145,11 @@ export async function POST(request: Request) {
         );
       }
 
-      // Check permission for employee: must be assigned to this project's client
+      const projectTeam = (projectRecord.client?.assignments || []).filter((a: any) => assignmentCovers(a, projectRecord.id));
+
+      // Check permission for employee: must be assigned to this project
       if (session.role === "EMPLOYEE") {
-        const isAssigned = projectRecord.client?.assignments?.some(
-          (a: any) => a.userId === session.userId
-        );
+        const isAssigned = projectTeam.some((a: any) => a.userId === session.userId);
         if (!isAssigned) {
           return NextResponse.json(
             { error: "Forbidden: You are not assigned to this project." },
@@ -155,11 +164,9 @@ export async function POST(request: Request) {
       }
 
       // Auto-identify and auto-select assigned users for that project
-      if (projectRecord.client?.assignments) {
-        for (const assign of projectRecord.client.assignments) {
-          if (assign.userId && !mergedAttendees.some((a) => a.userId === assign.userId)) {
-            mergedAttendees.push({ userId: assign.userId, isClient: false });
-          }
+      for (const assign of projectTeam) {
+        if (assign.userId && !mergedAttendees.some((a) => a.userId === assign.userId)) {
+          mergedAttendees.push({ userId: assign.userId, isClient: false });
         }
       }
     }

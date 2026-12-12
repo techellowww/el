@@ -144,6 +144,7 @@ exports.Prisma.UserScalarFieldEnum = {
   employeeId: 'employeeId',
   role: 'role',
   isActive: 'isActive',
+  canManageCalendar: 'canManageCalendar',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 };
@@ -156,6 +157,7 @@ exports.Prisma.ClientScalarFieldEnum = {
   email: 'email',
   phone: 'phone',
   notes: 'notes',
+  isActive: 'isActive',
   portalTokenHash: 'portalTokenHash',
   portalTokenExpiresAt: 'portalTokenExpiresAt',
   createdAt: 'createdAt',
@@ -167,7 +169,8 @@ exports.Prisma.ClientAssignmentScalarFieldEnum = {
   accountId: 'accountId',
   clientId: 'clientId',
   userId: 'userId',
-  assignedAt: 'assignedAt'
+  assignedAt: 'assignedAt',
+  allProjects: 'allProjects'
 };
 
 exports.Prisma.ProjectScalarFieldEnum = {
@@ -181,6 +184,7 @@ exports.Prisma.ProjectScalarFieldEnum = {
   liveUrl: 'liveUrl',
   budgetHours: 'budgetHours',
   hourlyRateCents: 'hourlyRateCents',
+  isActive: 'isActive',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 };
@@ -201,6 +205,7 @@ exports.Prisma.TimeEntryScalarFieldEnum = {
   accountId: 'accountId',
   userId: 'userId',
   projectId: 'projectId',
+  subProjectId: 'subProjectId',
   clientId: 'clientId',
   description: 'description',
   deviceId: 'deviceId',

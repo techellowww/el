@@ -1,7 +1,7 @@
 /**
  * <option>s for a "which project?" <select>, shared by every timer / time-entry form.
- * A project with sub-projects becomes an <optgroup>: the main project plus one option per sub-project,
- * whose value is "projectId::subId::subName". Read the choice back with splitProjectChoice().
+ * A project with sub tasks becomes an <optgroup>: the project in general plus one option per sub task,
+ * whose value is "projectId::subTaskId". Read the choice back with splitProjectChoice().
  */
 export function ProjectOptions({ projects }: { projects: any[] }) {
   return (
@@ -18,10 +18,11 @@ export function ProjectOptions({ projects }: { projects: any[] }) {
         }
         return (
           <optgroup key={p.id} label={`${p.name}${clientLabel}`}>
-            <option value={p.id}>{p.name} (General / Main)</option>
-            {p.subProjects.map((sub: any) => (
-              <option key={sub.id} value={`${p.id}::${sub.id}::${sub.name}`}>
-                ↳ {sub.name}
+            <option value={p.id}>{p.name} (General)</option>
+            {p.subProjects.map((task: any) => (
+              // The project name is repeated because a closed <select> shows only the chosen option
+              <option key={task.id} value={`${p.id}::${task.id}`}>
+                ↳ {task.name} ({p.name})
               </option>
             ))}
           </optgroup>
@@ -31,14 +32,8 @@ export function ProjectOptions({ projects }: { projects: any[] }) {
   );
 }
 
-/**
- * Turns a ProjectOptions value into the project id to save and the description to store.
- * A sub-project choice prefixes the description with "[Sub-project name]".
- */
-export function splitProjectChoice(value: string, description = ""): { projectId: string; description: string } {
-  const desc = (description || "").trim();
-  if (!value.includes("::")) return { projectId: value, description: desc };
-  const [projectId, subId, subName] = value.split("::");
-  const label = subName || subId;
-  return { projectId, description: desc ? `[${label}] ${desc}` : `[${label}]` };
+/** Turns a ProjectOptions value into the project and (optional) sub task to save. */
+export function splitProjectChoice(value: string): { projectId: string; subProjectId?: string } {
+  const [projectId, subProjectId] = value.split("::");
+  return { projectId, subProjectId };
 }

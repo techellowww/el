@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/api";
 import { prisma } from '@/lib/prisma';
 import { getChannelStats, getOrCreateGeneralClient } from '@/services/chatStats';
 import { EXCLUDE_GENERAL_TEAM } from "@/constants";
+import { employeeProjectWhere } from "@/lib/auth/access";
 
 // GET /api/chat/conversations -> Returns list of conversations accessible to the user with unread counts & last messages
 export async function GET(request: Request) {
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
     const clientWhere: any = {
       accountId: user.accountId,
       ...EXCLUDE_GENERAL_TEAM,
+      isActive: true,
     };
     if (user.role === 'EMPLOYEE') {
       clientWhere.assignments = {
@@ -28,6 +30,7 @@ export async function GET(request: Request) {
         orderBy: { name: 'asc' },
         include: {
           projects: {
+            where: { isActive: true, ...(user.role === 'EMPLOYEE' ? employeeProjectWhere(user.userId) : {}) },
             orderBy: { name: 'asc' },
           },
         },

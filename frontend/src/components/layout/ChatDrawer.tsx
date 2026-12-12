@@ -98,6 +98,7 @@ export function ChatDrawer() {
     setIsOpen,
     activeConvId,
     setActiveConvId,
+    projectOnly,
     unreadCounts,
     totalUnreadCount,
     setAllUnreadCounts,
@@ -735,18 +736,22 @@ export function ChatDrawer() {
 
       <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[480px] bg-white border-l border-border shadow-2xl flex flex-col transition-transform duration-300">
           {/* Header */}
-          <div className="h-16 px-5 border-b border-border flex items-center justify-between shrink-0 bg-white">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-primary-subtle border border-blue-200 flex items-center justify-center text-primary">
+          <div className="h-16 px-4 sm:px-5 border-b border-border flex items-center justify-between gap-2 shrink-0 bg-white">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-lg bg-primary-subtle border border-blue-200 flex items-center justify-center text-primary shrink-0">
                 <MessageSquare className="w-4 h-4" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-bold text-text-primary text-sm leading-tight flex items-center gap-2">
-                  <span>Real-time Workspace Chat</span>
-                  <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-success' : 'bg-emerald-500'}`} />
+                  <span className="truncate">
+                    {projectOnly ? `${activeConv?.name || 'Project'} chat` : 'Real-time Workspace Chat'}
+                  </span>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${isConnected ? 'bg-success' : 'bg-emerald-500'}`} />
                 </h3>
-                <p className="text-[11px] text-text-secondary">
-                  {isConnected
+                <p className="text-[11px] text-text-secondary truncate">
+                  {projectOnly
+                    ? 'Messages of this project only'
+                    : isConnected
                     ? 'Connected to dedicated chat server'
                     : isConnecting
                     ? 'Connecting...'
@@ -755,7 +760,7 @@ export function ChatDrawer() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => {
                   connectSocket();
@@ -817,7 +822,8 @@ export function ChatDrawer() {
             </div>
           )}
 
-          {/* Channel Selector Pills */}
+          {/* Channel Selector Pills (hidden in a project's own chat) */}
+          {!projectOnly && (
           <div className="p-3 border-b border-border flex items-center gap-2 overflow-x-auto bg-slate-50/70">
             {sortedConversations.map((conv) => {
               const isActive = conv.id === activeConvId;
@@ -861,6 +867,7 @@ export function ChatDrawer() {
               );
             })}
           </div>
+          )}
 
           {/* Active Channel Header Info */}
           <div className="px-4 py-2 bg-slate-50 border-b border-border flex items-center justify-between text-xs">

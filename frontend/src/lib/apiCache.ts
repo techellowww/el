@@ -65,15 +65,11 @@ export async function cachedFetch<T = any>(
   return fetchPromise;
 }
 
-export function invalidateApiCache(urlPrefix?: string): void {
-  if (!urlPrefix) {
-    cacheStore.clear();
-    return;
-  }
-  for (const key of Array.from(cacheStore.keys())) {
-    if (key.startsWith(urlPrefix)) {
-      cacheStore.delete(key);
-    }
-  }
+/**
+ * Call after any create, update or delete. Clears everything, because one change shows up in several lists
+ * (deleting a client also removes its projects, proposals and invoices).
+ */
+export function invalidateApiCache(): void {
+  cacheStore.clear();
 }
 

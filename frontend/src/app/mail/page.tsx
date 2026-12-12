@@ -181,8 +181,7 @@ export default function MailModulePage() {
           type: 'success',
           text: `Retried ${data.retriedCount || 0} failed notification(s). Remaining failed: ${(data.alerts || []).length}.`,
         });
-        invalidateApiCache('/api/notifications/alerts');
-        invalidateApiCache('/api/mail/audit');
+        invalidateApiCache();
         loadAuditLogs(true);
       }
     } catch (err) {
@@ -202,7 +201,7 @@ export default function MailModulePage() {
       });
       if (res.ok) {
         setFailedAlerts([]);
-        invalidateApiCache('/api/notifications/alerts');
+        invalidateApiCache();
         setMessage({
           type: 'success',
           text: 'Failed notification delivery alerts have been dismissed.',
@@ -324,7 +323,7 @@ export default function MailModulePage() {
       if (!res.ok) {
         setMessage({ type: 'error', text: data.error || 'Failed to update email schedule settings' });
       } else {
-        invalidateApiCache('/api/mail/settings');
+        invalidateApiCache();
         setMessage({
           type: 'success',
           text: `Mail settings saved successfully. ${scheduleType} reports configured for ${recipientList.length} recipient(s).`,

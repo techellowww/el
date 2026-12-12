@@ -3,6 +3,8 @@ import { requireSession } from "@/lib/api";
 import { prisma } from '@/lib/prisma';
 import { getChannelStats, getOrCreateGeneralClient } from '@/services/chatStats';
 import { EXCLUDE_GENERAL_TEAM } from "@/constants";
+import { employeeProjectWhere } from "@/lib/auth/access";
+import { assignmentCovers } from "@/services/clientAssignments";
 
 // GET /api/chat/unread -> Returns real-time unread counts per channel and total for authenticated user
 export async function GET(request: Request) {
@@ -14,6 +16,7 @@ export async function GET(request: Request) {
     const clientWhere: any = {
       accountId: user.accountId,
       ...EXCLUDE_GENERAL_TEAM,
+      isActive: true,
     };
     if (user.role === 'EMPLOYEE') {
       clientWhere.assignments = {
@@ -25,7 +28,13 @@ export async function GET(request: Request) {
       getOrCreateGeneralClient(user.accountId, user.email),
       prisma.client.findMany({
         where: clientWhere,
-        select: { id: true, projects: { select: { id: true } } },
+        select: {
+          id: true,
+          projects: {
+            where: { isActive: true, ...(user.role === 'EMPLOYEE' ? employeeProjectWhere(user.userId) : {}) },
+            select: { id: true },
+          },
+        },
       }),
     ]);
 
@@ -72,6 +81,7 @@ export async function POST(request: Request) {
     }
 
     let targetClientId: string | null = null;
+    let targetProjectId: string | null = null;
     if (conversationId === 'general') {
       const generalClient = await getOrCreateGeneralClient(user.accountId, user.email);
       targetClientId = generalClient.id;
@@ -81,6 +91,7 @@ export async function POST(request: Request) {
       });
       if (proj) {
         targetClientId = proj.clientId;
+        targetProjectId = proj.id;
       } else {
         const client = await prisma.client.findFirst({
           where: { id: conversationId, accountId: user.accountId },
@@ -101,8 +112,9 @@ export async function POST(request: Request) {
               userId: user.userId,
             },
           },
+          include: { projects: { select: { id: true } } },
         });
-        if (!assignment) {
+        if (!assignment || !assignmentCovers(assignment, targetProjectId)) {
           return NextResponse.json({ error: 'Forbidden: You are not assigned to this client' }, { status: 403 });
         }
       }

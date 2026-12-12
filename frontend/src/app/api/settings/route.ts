@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { getServerCache, setServerCache, invalidateServerCache } from "@/services/apiServerCache";
+import { invalidateServerCache } from "@/services/apiServerCache";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
 
-export function invalidateSettingsCache(accountId: string) {
-  invalidateServerCache(`settings:${accountId}`);
+function invalidateBrandingCache(accountId: string) {
   invalidateServerCache(`branding:${accountId}`);
 }
 
@@ -15,12 +14,6 @@ export function invalidateSettingsCache(accountId: string) {
 export async function GET(request?: Request) {
   const session = await requireSession(request, { admin: true });
   if (session instanceof NextResponse) return session;
-
-  const cacheKey = `settings:${session.accountId}`;
-  const cached = getServerCache<any>(cacheKey);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
 
   const [account, users, auditLogs, notificationStats] = await Promise.all([
     prisma.account.findUnique({
@@ -64,7 +57,6 @@ export async function GET(request?: Request) {
     auditLogs,
     notificationStats,
   };
-  setServerCache(cacheKey, responseData, 60000);
 
   return NextResponse.json(responseData);
 }
@@ -108,7 +100,7 @@ export async function PATCH(request: Request) {
     },
   });
 
-  invalidateSettingsCache(session.accountId);
+  invalidateBrandingCache(session.accountId);
 
   return NextResponse.json({ account: updatedAccount });
 }
@@ -138,7 +130,7 @@ export async function DELETE(request: Request) {
       },
     });
 
-    invalidateSettingsCache(session.accountId);
+    invalidateBrandingCache(session.accountId);
 
     return NextResponse.json({
       success: true,

@@ -2,8 +2,10 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { ManualTimeEntryForm } from "@/components/forms/ManualTimeEntryForm";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours } from "@/lib/store";
-import { formatLocalDate, getInitials } from "@/lib/utils";
+import { entryNotes, formatLocalDate, getInitials } from "@/lib/utils";
+import { TimeByTask } from "@/components/ui/TimeByTask";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { cachedFetch } from "@/lib/apiCache";
 import { ProjectOptions, splitProjectChoice } from "@/components/forms/ProjectOptions";
@@ -68,7 +70,9 @@ function TimeSheetTimerDigits() {
 export default function TimeSheetPage() {
   const { user } = useAuthStore();
   const isAdmin = user?.role === "ADMIN";
-  const { activeTimer, schedule, startTimer, stopTimer, error } = useTimerStore();
+  const { activeTimer, schedule, startTimer, stopTimer, error } = useTimerStore(
+    useShallow((s) => ({ activeTimer: s.activeTimer, schedule: s.schedule, startTimer: s.startTimer, stopTimer: s.stopTimer, error: s.error }))
+  );
 
   const [projects, setProjects] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -142,10 +146,10 @@ export default function TimeSheetPage() {
     }
   };
 
-  // Re-fetch whenever filters or active timer state changes
+  // Re-fetch whenever the filters change or a timer starts or stops (not on every timer sync)
   useEffect(() => {
     fetchTimeData();
-  }, [startDate, endDate, isAllDates, filterProjectId, filterUserId, activeTimer]);
+  }, [startDate, endDate, isAllDates, filterProjectId, filterUserId, activeTimer?.id]);
 
   const handlePresetChange = (preset: string) => {
     setDatePreset(preset);
@@ -187,9 +191,9 @@ export default function TimeSheetPage() {
     // Screen sharing is requested by the timer store (share first, then the server START)
     if (!selectedProjectId) return;
 
-    const { projectId: targetProjectId, description: finalDesc } = splitProjectChoice(selectedProjectId, timerDesc);
+    const { projectId, subProjectId } = splitProjectChoice(selectedProjectId);
 
-    const ok = await startTimer(targetProjectId, finalDesc || undefined, isAfterHours);
+    const ok = await startTimer(projectId, timerDesc.trim() || undefined, isAfterHours, subProjectId);
     if (ok) {
       setTimerDesc("");
       fetchTimeData();
@@ -376,7 +380,7 @@ export default function TimeSheetPage() {
 
             {activeTimer && (
               <p className="helper-text text-text-secondary font-medium">
-                Tracking: <strong className="text-text-primary">{activeTimer.project?.name}</strong>
+                Tracking: <strong className="text-text-primary">{activeTimer.project?.name}{activeTimer.subProject && ` › ${activeTimer.subProject.name}`}</strong>
                 {activeTimer.description ? ` (${activeTimer.description})` : ""}
               </p>
             )}
@@ -675,6 +679,8 @@ export default function TimeSheetPage() {
         </div>
       </div>
 
+      {!loading && <TimeByTask entries={entries} />}
+
       {/* Time Entries Table */}
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -727,7 +733,7 @@ export default function TimeSheetPage() {
                   <tr className="border-b border-border bg-slate-50 text-text-secondary table-header-text uppercase font-semibold text-xs">
                     {isAdmin && <th className="py-3 px-4">Team Member</th>}
                     <th className="py-3 px-4">Date & Time</th>
-                    <th className="py-3 px-4">Project</th>
+                    <th className="py-3 px-4">Project &amp; Sub Task</th>
                     <th className="py-3 px-4">Client</th>
                     <th className="py-3 px-4">Description</th>
                     <th className="py-3 px-4 text-right">Duration</th>
@@ -793,6 +799,9 @@ export default function TimeSheetPage() {
                             <Briefcase className="w-3.5 h-3.5 text-text-secondary shrink-0" />
                             <span>{entry.project?.name || "—"}</span>
                           </div>
+                          {entry.subProject && (
+                            <span className="block mt-0.5 ml-5 text-xs font-normal text-primary">↳ {entry.subProject.name}</span>
+                          )}
                         </td>
 
                         {/* Client */}
@@ -809,7 +818,7 @@ export default function TimeSheetPage() {
                                 <span>Overtime</span>
                               </span>
                             )}
-                            <span className="truncate">{entry.description || "—"}</span>
+                            <span className="truncate">{entryNotes(entry) || "—"}</span>
                           </div>
                         </td>
 

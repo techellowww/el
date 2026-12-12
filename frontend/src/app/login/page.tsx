@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuthStore, useTimerStore } from '@/lib/store';
-import { Lock, Mail, ArrowRight, ShieldCheck, UserCheck, AlertCircle } from 'lucide-react';
+import { Lock, Mail, ArrowRight, ShieldCheck, UserCheck, AlertCircle, Timer, Info } from 'lucide-react';
 
 const SHOW_DEMO_ACCOUNTS =
   process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === 'true';
@@ -15,6 +16,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  // Who is already signed in on this browser (one browser holds one sign-in)
+  const [current, setCurrent] = useState<{ signedIn: boolean; name?: string; timerRunning?: boolean } | null>(null);
+  const [switched, setSwitched] = useState(false);
+
+  useEffect(() => {
+    setSwitched(new URLSearchParams(window.location.search).get('switched') === '1');
+    fetch('/api/auth/session-status', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setCurrent(d))
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,6 +42,16 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
+        // Another person's timer is running on this browser: show the notice above the form, not the same text twice
+        if (data.code === 'TIMER_RUNNING_FOR_OTHER_USER') {
+          const st = await fetch('/api/auth/session-status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+          if (st?.timerRunning) {
+            setCurrent(st);
+            setError(null);
+            setIsLoading(false);
+            return;
+          }
+        }
         setError(data.error || 'Failed to authenticate');
         setIsLoading(false);
         return;
@@ -68,6 +90,31 @@ export default function LoginPage() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
         <div className="bg-white py-8 px-6 shadow-md rounded-card border border-border sm:px-10">
+          {switched && (
+            <div className="mb-5 p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-2.5 text-sm text-blue-900" role="status">
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>You were signed out on this tab because another person signed in on this browser.</span>
+            </div>
+          )}
+          {current?.signedIn && current.timerRunning && (
+            <div data-testid="timer-running-notice" className="mb-5 p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-sm text-amber-900" role="status">
+              <Timer className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                <strong>{current.name}</strong> is signed in on this browser and their timer is running. Only {current.name} can sign in here
+                until that timer is stopped.{' '}
+                <Link href="/dashboard" className="font-semibold underline">Back to {current.name}&apos;s dashboard</Link>
+              </span>
+            </div>
+          )}
+          {current?.signedIn && !current.timerRunning && (
+            <div className="mb-5 p-3 rounded-xl bg-slate-50 border border-border flex items-start gap-2.5 text-sm text-text-secondary" role="status">
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Signed in as <strong className="text-text-primary">{current.name}</strong>. Signing in as someone else signs {current.name} out on this browser.{' '}
+                <Link href="/dashboard" className="font-semibold text-primary underline">Continue as {current.name}</Link>
+              </span>
+            </div>
+          )}
           {error && (
             <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2.5 body-text text-error font-medium">
               <AlertCircle className="w-4 h-4 shrink-0 text-error" />

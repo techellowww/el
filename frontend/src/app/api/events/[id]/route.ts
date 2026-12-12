@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { jsonError, requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { userCanManageCalendar } from "@/lib/auth/access";
 import { notifyEventAttendees } from "@/services/calendarService";
 
 async function loadEditableEvent(request: Request, params: Promise<{ id: string }>) {
@@ -12,6 +13,9 @@ async function loadEditableEvent(request: Request, params: Promise<{ id: string 
   });
   if (!event) {
     return { error: jsonError("Event not found", 404) } as const;
+  }
+  if (!(await userCanManageCalendar(session))) {
+    return { error: jsonError("You don't have calendar access. Ask an admin to allow you to change meetings.", 403) } as const;
   }
   if (session.role !== "ADMIN" && event.createdById !== session.userId) {
     return { error: jsonError("Forbidden: You can only change your own events", 403) } as const;

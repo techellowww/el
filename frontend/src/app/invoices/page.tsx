@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
-import { matchesSearch } from "@/lib/utils";
+import { entryNotes, matchesSearch } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
 import {
@@ -135,7 +135,7 @@ export default function InvoicesPage() {
     const newItems: InvoiceItem[] = unbilledEntries.map((e) => {
       const hours = Math.round(((e.durationSeconds || 0) / 3600) * 100) / 100;
       return {
-        description: `${e.description || "Project work"} (${new Date(e.startedAt).toLocaleDateString()})`,
+        description: `${[e.subProject?.name, entryNotes(e)].filter(Boolean).join(": ") || "Project work"} (${new Date(e.startedAt).toLocaleDateString()})`,
         quantity: Math.max(0.1, hours),
         unitPriceCents: hourlyRateCents,
         timeEntryId: e.id,
@@ -198,7 +198,7 @@ export default function InvoicesPage() {
       }
 
       handleCloseCreateModal();
-      invalidateApiCache("/api/invoices");
+      invalidateApiCache();
       fetchInvoices(true);
     } catch (err: any) {
       setCreateError(err.message || "Failed to create invoice");
@@ -225,8 +225,7 @@ export default function InvoicesPage() {
 
       setActionSuccessMsg(`Invoice ${data.invoice.invoiceNumberDisplay} sent to client successfully!`);
       setTimeout(() => setActionSuccessMsg(null), 5000);
-      invalidateApiCache("/api/invoices");
-      invalidateApiCache("/api/time");
+      invalidateApiCache();
       fetchInvoices(true);
     } catch (err: any) {
       alert(err.message || "Failed to send invoice");
@@ -253,7 +252,7 @@ export default function InvoicesPage() {
 
       setActionSuccessMsg("Invoice marked as PAID and payment confirmed.");
       setTimeout(() => setActionSuccessMsg(null), 5000);
-      invalidateApiCache("/api/invoices");
+      invalidateApiCache();
       fetchInvoices(true);
     } catch (err: any) {
       alert(err.message || "Failed to record payment");
@@ -279,8 +278,7 @@ export default function InvoicesPage() {
 
       setActionSuccessMsg("Invoice voided successfully. Time entries unlocked.");
       setTimeout(() => setActionSuccessMsg(null), 5000);
-      invalidateApiCache("/api/invoices");
-      invalidateApiCache("/api/time");
+      invalidateApiCache();
       fetchInvoices(true);
     } catch (err: any) {
       alert(err.message || "Failed to void invoice");
@@ -303,7 +301,7 @@ export default function InvoicesPage() {
       setActionSuccessMsg(`Invoice ${invoiceToDelete.invoiceNumberDisplay || "DRAFT"} deleted successfully.`);
       setTimeout(() => setActionSuccessMsg(null), 4000);
       setInvoiceToDelete(null);
-      invalidateApiCache("/api/invoices");
+      invalidateApiCache();
       fetchInvoices(true);
     } catch (err: any) {
       alert(err.message || "Failed to delete invoice");
@@ -391,7 +389,7 @@ export default function InvoicesPage() {
       setTimeout(() => setActionSuccessMsg(null), 4000);
       setSelectedIds([]);
       setShowBulkDeleteModal(false);
-      invalidateApiCache("/api/invoices");
+      invalidateApiCache();
       fetchInvoices(true);
     } catch (err: any) {
       alert(err.message || "Failed to delete invoices");

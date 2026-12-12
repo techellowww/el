@@ -42,8 +42,9 @@ export async function requireClientAccess(user: SessionPayload, clientId: string
     throw new NotFoundError("Client not found");
   }
 
-  // 2. If employee, verify client assignment
+  // 2. If employee, verify client assignment (an inactive client is hidden from employees)
   if (user.role === "EMPLOYEE") {
+    if (!client.isActive) throw new NotFoundError("Client not found");
     const assignment = await prisma.clientAssignment.findUnique({
       where: {
         clientId_userId: {
@@ -59,6 +60,29 @@ export async function requireClientAccess(user: SessionPayload, clientId: string
     }
   }
 
+  return client;
+}
+
+/**
+ * Projects an employee may see: all projects of an assigned client, or only the ones picked for them.
+ * The chat server has its own copy (backend/src/lib/projectAccess.ts); keep the two in step.
+ */
+export function employeeProjectWhere(userId: string) {
+  return {
+    OR: [
+      { client: { assignments: { some: { userId, allProjects: true } } } },
+      { assignments: { some: { userId } } },
+    ],
+  };
+}
+
+/** Client access plus, for an employee, access to this project. Throws the same 404 for both. */
+export async function requireProjectAccess(user: SessionPayload, project: { id: string; clientId: string }) {
+  const client = await requireClientAccess(user, project.clientId);
+  if (user.role === "EMPLOYEE") {
+    const allowed = await prisma.project.count({ where: { id: project.id, ...employeeProjectWhere(user.userId) } });
+    if (!allowed) throw new NotFoundError("Project not found");
+  }
   return client;
 }
 
@@ -98,6 +122,7 @@ export async function getClientByPortalToken(rawToken: string) {
         },
       },
       projects: {
+        where: { isActive: true },
         orderBy: { createdAt: "desc" },
         include: {
           statusUpdates: {
@@ -108,7 +133,7 @@ export async function getClientByPortalToken(rawToken: string) {
     },
   });
 
-  if (!client) {
+  if (!client || !client.isActive) {
     throw new NotFoundError("Invalid or expired portal link");
   }
 
@@ -120,36 +145,42 @@ export async function getClientByPortalToken(rawToken: string) {
 }
 
 /**
- * Get all clients accessible to the current user in their account
+ * Get all clients accessible to the current user in their account.
+ * Only active clients, unless an Admin asks for the inactive ones too (the Clients page).
  */
-export async function getAccessibleClients(user: SessionPayload) {
+export async function getAccessibleClients(user: SessionPayload, includeInactive = false) {
   if (user.role === "ADMIN") {
     return prisma.client.findMany({
       where: {
         accountId: user.accountId,
         // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
         ...EXCLUDE_GENERAL_TEAM,
+        ...(includeInactive ? {} : { isActive: true }),
       },
       orderBy: { name: "asc" },
       include: {
         assignments: {
           include: {
             user: { select: { id: true, name: true, email: true, role: true } },
+            projects: { select: { id: true } },
           },
         },
         projects: {
+          where: { isActive: true },
           select: { id: true, name: true, stage: true },
         },
       },
     });
   }
 
-  // Employee only sees assigned clients
+  // Employee: names of the assigned clients for dropdowns. Contact details and notes are on the
+  // Clients page, which is for Admins only.
   return prisma.client.findMany({
     where: {
       accountId: user.accountId,
       // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
         ...EXCLUDE_GENERAL_TEAM,
+      isActive: true,
       assignments: {
         some: {
           userId: user.userId,
@@ -157,15 +188,23 @@ export async function getAccessibleClients(user: SessionPayload) {
       },
     },
     orderBy: { name: "asc" },
-    include: {
-      assignments: {
-        include: {
-          user: { select: { id: true, name: true, email: true, role: true } },
-        },
-      },
+    select: {
+      id: true,
+      name: true,
+      company: true,
+      isActive: true,
+      createdAt: true,
       projects: {
+        where: { isActive: true, ...employeeProjectWhere(user.userId) },
         select: { id: true, name: true, stage: true },
       },
     },
   });
+}
+
+/** Admins always; employees only when an admin ticked "Can create meetings" for them. Read fresh so a change applies at once. */
+export async function userCanManageCalendar(session: { userId: string; role: string }): Promise<boolean> {
+  if (session.role === "ADMIN") return true;
+  const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { canManageCalendar: true } });
+  return Boolean(user?.canManageCalendar);
 }

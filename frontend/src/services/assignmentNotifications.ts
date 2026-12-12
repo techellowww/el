@@ -48,10 +48,10 @@ export async function notifyNewClientAssignments(params: {
         lines: [
           `Hello ${user.name || "there"},`,
           `${assigner?.name || "An administrator"} assigned you to the client ${clientLabel}.`,
-          "You can now see this client's projects and take part in its chat channels.",
+          "You can now see your projects for this client and take part in the chat.",
         ],
-        buttonText: "Open Clients",
-        buttonUrl: `${appUrl}/clients`,
+        buttonText: "Open Projects",
+        buttonUrl: `${appUrl}/projects`,
       },
     });
     if (record) queued++;

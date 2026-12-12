@@ -19,6 +19,8 @@ export interface AuthUser {
   department?: string | null;
   employeeId?: string | null;
   role: 'ADMIN' | 'EMPLOYEE';
+  /** Admins always true; employees only when an admin gave them calendar access */
+  canManageCalendar?: boolean;
   account?: {
     id: string;
     name: string;
@@ -67,6 +69,7 @@ export async function getAuthUser(request: Request): Promise<AuthUser | null> {
         employeeId: true,
         role: true,
         isActive: true,
+        canManageCalendar: true,
         account: {
           select: {
             id: true,
@@ -130,6 +133,7 @@ export async function getAuthUser(request: Request): Promise<AuthUser | null> {
     department: user.department,
     employeeId: user.employeeId,
     role: user.role as 'ADMIN' | 'EMPLOYEE',
+    canManageCalendar: user.role === 'ADMIN' || Boolean(user.canManageCalendar),
     account: user.account
       ? {
           id: user.account.id,

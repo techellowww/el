@@ -86,7 +86,7 @@ function calculateWindowHours(start: string, end: string): string {
 
 export default function OfficeTimingsPage() {
   const { user } = useAuthStore();
-  const { syncActiveTimer } = useTimerStore();
+  const syncActiveTimer = useTimerStore((s) => s.syncActiveTimer);
   const isAdmin = user?.role === 'ADMIN';
 
   const [daySchedules, setDaySchedules] = useState<DaySchedulesState>(DEFAULT_DAY_SCHEDULES);
@@ -254,7 +254,7 @@ export default function OfficeTimingsPage() {
           type: 'success',
           text: 'Office timings and automatic timer stop settings saved successfully.',
         });
-        invalidateApiCache('/api/office-timings');
+        invalidateApiCache();
         await loadSettings(true);
         syncActiveTimer();
       }

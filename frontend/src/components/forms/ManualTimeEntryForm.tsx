@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { invalidateTimeState } from '@/lib/store';
+import { invalidateApiCache } from '@/lib/apiCache';
 import { ProjectOptions, splitProjectChoice } from '@/components/forms/ProjectOptions';
 
 function localDateString(d: Date) {
@@ -35,7 +36,7 @@ export function ManualTimeEntryForm({ projects, onSaved }: { projects: any[]; on
       setError('Please choose a project.');
       return;
     }
-    const { projectId: targetProjectId, description: finalDesc } = splitProjectChoice(selected, description);
+    const choice = splitProjectChoice(selected);
 
     const h = parseInt(hours || '0', 10);
     const m = parseInt(minutes || '0', 10);
@@ -67,8 +68,8 @@ export function ManualTimeEntryForm({ projects, onSaved }: { projects: any[]; on
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'MANUAL',
-          projectId: targetProjectId,
-          description: finalDesc || undefined,
+          ...choice,
+          description: description.trim() || undefined,
           startedAt: start.toISOString(),
           durationSeconds,
         }),
@@ -78,6 +79,7 @@ export function ManualTimeEntryForm({ projects, onSaved }: { projects: any[]; on
         setError(data?.error || 'Could not save the time entry.');
         return;
       }
+      invalidateApiCache();
       setSuccess('Time entry added.');
       setDescription('');
       onSaved();

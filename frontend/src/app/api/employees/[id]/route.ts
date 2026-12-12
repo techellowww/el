@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { computeActiveSeconds } from "@/services/timerEngine";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
+import { readProjectAccess, saveAssignment } from "@/services/clientAssignments";
 
 // PATCH /api/employees/[id]
 export async function PATCH(
@@ -24,7 +25,7 @@ export async function PATCH(
   }
 
   const body = await request.json();
-  const { name, role, isActive, password, assignedClientIds } = body;
+  const { name, role, isActive, password, assignedClientIds, canManageCalendar } = body;
 
   if (role !== undefined && role !== "ADMIN" && role !== "EMPLOYEE") {
     return NextResponse.json({ error: "Role must be ADMIN or EMPLOYEE" }, { status: 400 });
@@ -82,6 +83,7 @@ export async function PATCH(
       name: name ?? undefined,
       role: role ?? undefined,
       isActive: isActive !== undefined ? isActive : undefined,
+      canManageCalendar: typeof canManageCalendar === "boolean" ? canManageCalendar : undefined,
       passwordHash: passwordHash ?? undefined,
     },
     select: {
@@ -90,6 +92,7 @@ export async function PATCH(
       email: true,
       role: true,
       isActive: true,
+      canManageCalendar: true,
       updatedAt: true,
     },
   });
@@ -112,25 +115,25 @@ export async function PATCH(
     });
     const assignmentsBefore = new Set<string>(previous.map((p: any) => `${p.clientId}:${p.userId}`));
 
-    // Delete existing assignments
-    await prisma.clientAssignment.deleteMany({
-      where: {
-        accountId: session.accountId,
-        userId: id,
-      },
-    });
-
-    // Create new assignments
-    if (validClientIds.length > 0) {
-      await prisma.clientAssignment.createMany({
-        data: validClientIds.map((clientId: string) => ({
+    await prisma.$transaction(async (tx: any) => {
+      // Remove unticked clients. Inactive clients are not shown in the form, so theirs are kept.
+      await tx.clientAssignment.deleteMany({
+        where: {
+          accountId: session.accountId,
+          userId: id,
+          clientId: { notIn: validClientIds },
+          client: { isActive: true },
+        },
+      });
+      for (const clientId of validClientIds) {
+        await saveAssignment(tx, {
           accountId: session.accountId,
           clientId,
           userId: id,
-        })),
-        skipDuplicates: true,
-      });
-    }
+          access: readProjectAccess(body, clientId),
+        });
+      }
+    });
 
     try {
       await notifyNewClientAssignments({
@@ -151,7 +154,7 @@ export async function PATCH(
       action: "UPDATE",
       entityType: "EMPLOYEE",
       entityId: id,
-      details: JSON.stringify({ name, role, isActive }),
+      details: JSON.stringify({ name, role, isActive, canManageCalendar }),
     },
   });
 

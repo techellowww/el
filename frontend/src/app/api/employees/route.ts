@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { EXCLUDE_GENERAL_TEAM } from "@/constants";
+import { readProjectAccess, saveAssignment } from "@/services/clientAssignments";
 
 export const dynamic = "force-dynamic";
 
@@ -65,10 +66,12 @@ export async function GET(request?: Request) {
           email: true,
           role: true,
           isActive: true,
+          canManageCalendar: true,
           createdAt: true,
           assignedClients: {
             include: {
-              client: { select: { id: true, name: true, company: true } },
+              client: { select: { id: true, name: true, company: true, isActive: true } },
+              projects: { select: { id: true } },
             },
           },
           timeEntries: {
@@ -89,8 +92,14 @@ export async function GET(request?: Request) {
           accountId: session.accountId,
           // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
         ...EXCLUDE_GENERAL_TEAM,
+          isActive: true,
         },
-        select: { id: true, name: true, company: true },
+        select: {
+          id: true,
+          name: true,
+          company: true,
+          projects: { where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } },
+        },
         orderBy: { name: "asc" },
       }),
       prisma.timeEntry.groupBy({
@@ -116,7 +125,8 @@ export async function GET(request?: Request) {
             createdAt: true,
             assignedClients: {
               include: {
-                client: { select: { id: true, name: true, company: true } },
+                client: { select: { id: true, name: true, company: true, isActive: true } },
+                projects: { select: { id: true } },
               },
             },
             timeEntries: {
@@ -137,8 +147,14 @@ export async function GET(request?: Request) {
             accountId: session.accountId,
             // A client without a company (NULL) is a normal client; only the hidden General team record is excluded
         ...EXCLUDE_GENERAL_TEAM,
+          isActive: true,
           },
-          select: { id: true, name: true, company: true },
+          select: {
+          id: true,
+          name: true,
+          company: true,
+          projects: { where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } },
+        },
           orderBy: { name: "asc" },
         }),
         prisma.timeEntry.groupBy({
@@ -186,8 +202,11 @@ export async function GET(request?: Request) {
     email: u.email,
     role: u.role,
     isActive: u.isActive,
+    canManageCalendar: u.role === "ADMIN" || Boolean(u.canManageCalendar),
     createdAt: u.createdAt,
-    assignedClients: u.assignedClients.map((a: any) => a.client),
+    assignedClients: u.assignedClients
+      .filter((a: any) => a.client.isActive)
+      .map((a: any) => ({ ...a.client, allProjects: a.allProjects, projectIds: a.projects.map((p: any) => p.id) })),
     totalTrackedSeconds: userTimeMap.get(u.id) || 0,
     activeTimer: u.timeEntries.length > 0 ? u.timeEntries[0] : null,
   }));
@@ -201,7 +220,7 @@ export async function POST(request: Request) {
   if (session instanceof NextResponse) return session;
 
   const body = await request.json();
-  const { name, email, password, role, assignedClientIds } = body;
+  const { name, email, password, role, assignedClientIds, canManageCalendar } = body;
 
   if (!name || !email || !password) {
     return NextResponse.json(
@@ -232,14 +251,7 @@ export async function POST(request: Request) {
       email: normalizedEmail,
       passwordHash,
       role: role === "ADMIN" ? "ADMIN" : "EMPLOYEE",
-      assignedClients: {
-        create: Array.isArray(assignedClientIds)
-          ? assignedClientIds.map((clientId: string) => ({
-              accountId: session.accountId,
-              clientId,
-            }))
-          : [],
-      },
+      canManageCalendar: canManageCalendar === true,
     },
     select: {
       id: true,
@@ -247,9 +259,29 @@ export async function POST(request: Request) {
       email: true,
       role: true,
       isActive: true,
+      canManageCalendar: true,
       createdAt: true,
     },
   });
+
+  if (Array.isArray(assignedClientIds)) {
+    // Only clients of this account can be assigned
+    const validClients = await prisma.client.findMany({
+      where: {
+        accountId: session.accountId,
+        id: { in: assignedClientIds.filter((c: unknown): c is string => typeof c === "string") },
+      },
+      select: { id: true },
+    });
+    for (const { id: clientId } of validClients) {
+      await saveAssignment(prisma, {
+        accountId: session.accountId,
+        clientId,
+        userId: newUser.id,
+        access: readProjectAccess(body, clientId),
+      });
+    }
+  }
 
   await prisma.auditLog.create({
     data: {
@@ -258,7 +290,7 @@ export async function POST(request: Request) {
       action: "CREATE",
       entityType: "EMPLOYEE",
       entityId: newUser.id,
-      details: JSON.stringify({ name, email: normalizedEmail, role }),
+      details: JSON.stringify({ name, email: normalizedEmail, role, canManageCalendar: canManageCalendar === true }),
     },
   });
 

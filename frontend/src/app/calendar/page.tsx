@@ -9,6 +9,7 @@ import { EditEventModal } from "@/components/forms/EditEventModal";
 import { useAuthStore } from "@/lib/store";
 import { TimePicker12h } from "@/components/ui/TimePicker12h";
 import { cachedFetch, invalidateApiCache } from "@/lib/apiCache";
+import { toast } from "@/lib/toast";
 import {
   Calendar as CalendarIcon,
   Plus,
@@ -27,6 +28,8 @@ import {
 export default function CalendarPage() {
   const { user } = useAuthStore();
   const isAdmin = user?.role === "ADMIN";
+  // Admins, and employees an admin gave calendar access, can create, edit and delete meetings
+  const canManageCalendar = isAdmin || Boolean((user as any)?.canManageCalendar);
 
   const [events, setEvents] = useState<any[]>([]);
   const [showPast, setShowPast] = useState(false);
@@ -250,7 +253,7 @@ export default function CalendarPage() {
         setSuccessMsg("Event scheduled successfully!");
         setTimeout(() => setSuccessMsg(null), 4000);
       }
-      invalidateApiCache("/api/events");
+      invalidateApiCache();
       fetchEvents(true);
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to schedule event");
@@ -268,11 +271,15 @@ export default function CalendarPage() {
         if (data?.notified) {
           setSuccessMsg(`Event removed. Cancellation sent to ${data.notified} attendee${data.notified === 1 ? "" : "s"}.`);
         }
-        invalidateApiCache("/api/events");
+        invalidateApiCache();
         fetchEvents(true);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data?.error || "Could not delete the event.");
       }
     } catch (err) {
       console.error("Delete event error:", err);
+      toast.error("Could not delete the event. Check your connection and try again.");
     }
   };
 
@@ -304,7 +311,7 @@ export default function CalendarPage() {
           onSaved={(message) => {
             setEditingEvent(null);
             setSuccessMsg(message);
-            invalidateApiCache("/api/events");
+            invalidateApiCache();
             fetchEvents(true);
           }}
         />
@@ -314,9 +321,12 @@ export default function CalendarPage() {
         <div>
           <h1 className="text-2xl font-bold text-text-primary tracking-tight">Calendar</h1>
           <p className="text-sm text-text-secondary mt-0.5">
-            Manage agency meetings, client reviews, and deadlines. Automatically sends .ics calendar invites to attendees.
+            {canManageCalendar
+              ? "Manage agency meetings, client reviews, and deadlines. Automatically sends .ics calendar invites to attendees."
+              : "Meetings for your projects and clients. Ask an admin for calendar access to create meetings."}
           </p>
         </div>
+        {canManageCalendar && (
         <button
           onClick={() => {
             resetForm();
@@ -327,6 +337,7 @@ export default function CalendarPage() {
           <Plus className="w-4 h-4" />
           <span>New Meeting / Event</span>
         </button>
+        )}
       </div>
 
       {successMsg && (
@@ -395,7 +406,7 @@ export default function CalendarPage() {
               const end = new Date(event.endTime);
               const isPast = end < new Date();
               // Only an Admin or the person who created the event can change or remove it (same rule as the API)
-              const canManage = user?.role === "ADMIN" || event.createdById === user?.id;
+              const canManage = isAdmin || (canManageCalendar && event.createdById === user?.id);
 
               return (
                 <div
@@ -495,7 +506,7 @@ export default function CalendarPage() {
       )}
 
       {/* New Event Modal */}
-      {showModal && (
+      {showModal && canManageCalendar && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto"
           {...closeOnBackdropClick(() => handleCloseModal())}

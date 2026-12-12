@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/api";
-import { requireClientAccess } from "@/lib/auth/access";
+import { requireProjectAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import {
   enforceOfficeCutoffForUser,
@@ -19,6 +19,7 @@ const MAX_TRACKED_SECONDS_PER_DAY = 86400;
 
 const TIMER_INCLUDE = {
   project: { select: { id: true, name: true } },
+  subProject: { select: { id: true, name: true } },
   client: { select: { id: true, name: true, company: true } },
 } as const;
 
@@ -64,10 +65,21 @@ function serializeTimer(entry: any) {
   };
 }
 
+// Abandoned timers of the whole account are also closed here (at most once a minute per account), so they
+// stop after 3 minutes without a heartbeat even when the background scheduler is not running.
+const lastAccountSweep = new Map<string, number>();
+async function sweepAccountStaleTimers(accountId: string) {
+  const now = Date.now();
+  if ((lastAccountSweep.get(accountId) || 0) > now - 60_000) return;
+  lastAccountSweep.set(accountId, now);
+  await finalizeStaleTimers({ accountId }).catch((err) => console.error("Stale timer sweep failed:", err));
+}
+
 async function loadUserState(session: { userId: string; accountId: string }) {
   // Stale heartbeats and office closing are evaluated before any state is reported, so the client never
   // sees a timer the server already considers finished.
   await finalizeStaleTimers({ userId: session.userId });
+  await sweepAccountStaleTimers(session.accountId);
   try {
     await enforceOfficeCutoffForUser(session.userId, session.accountId);
   } catch (cutoffErr) {
@@ -331,10 +343,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
+  let client;
   try {
-    await requireClientAccess(session, project.clientId);
+    client = await requireProjectAccess(session, project);
   } catch {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  }
+  if (!project.isActive || !client.isActive) {
+    return NextResponse.json({ error: "This project is inactive. Time cannot be tracked on it." }, { status: 400 });
+  }
+
+  // Optional sub task: it must belong to the chosen project
+  const subProjectId: string | null = body.subProjectId || null;
+  if (subProjectId) {
+    const subTask = await prisma.subProject.findFirst({
+      where: { id: String(subProjectId), projectId: project.id, accountId: session.accountId },
+      select: { id: true },
+    });
+    if (!subTask) {
+      return NextResponse.json({ error: "Sub task not found in this project" }, { status: 404 });
+    }
   }
 
   // ACTION 1: START TIMER
@@ -377,6 +405,7 @@ export async function POST(request: Request) {
           accountId: session.accountId,
           userId: session.userId,
           projectId: project.id,
+          subProjectId,
           clientId: project.clientId,
           description: finalDesc || null,
           deviceId: deviceId || null,
@@ -463,6 +492,7 @@ export async function POST(request: Request) {
         accountId: session.accountId,
         userId: session.userId,
         projectId: project.id,
+        subProjectId,
         clientId: project.clientId,
         description: description || null,
         startedAt: entryDate,

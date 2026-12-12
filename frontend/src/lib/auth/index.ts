@@ -24,6 +24,8 @@ export {
   NotFoundError,
   ForbiddenError,
   requireClientAccess,
+  requireProjectAccess,
+  employeeProjectWhere,
   requireAdmin,
   getClientByPortalToken,
   getAccessibleClients,

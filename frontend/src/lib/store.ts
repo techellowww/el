@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { requestScreenStream, stopScreenStream, isScreenStreamActive, getActiveScreenStream } from './screenshotCapture';
 import { getClientDeviceId } from './deviceId';
+import { invalidateApiCache } from './apiCache';
+
+/** Which person is signed in on this browser; other tabs watch it to notice a sign-in as someone else. */
+const SESSION_USER_KEY = 'el_session_user';
 
 export interface AgencyBranding {
   name: string;
@@ -41,6 +45,8 @@ export interface ActiveTimerData {
   pausedSeconds?: number;
   notes?: string | null;
   description?: string | null;
+  /** Sub task being worked on, if one was chosen */
+  subProject?: { id: string; name: string } | null;
   project: {
     id: string;
     code: string;
@@ -168,6 +174,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => {});
     } catch {}
 
+    try {
+      localStorage.removeItem(SESSION_USER_KEY);
+    } catch {}
+
     // 4. Immediately navigate to /login
     if (typeof window !== 'undefined') {
       window.location.replace('/login');
@@ -186,6 +196,7 @@ export interface PendingTimerStart {
   projectId?: string;
   notes?: string;
   isOvertimeOrDuration?: boolean | number;
+  subProjectId?: string;
 }
 
 interface TimerState {
@@ -202,7 +213,7 @@ interface TimerState {
   /** Set when a start is waiting for the screen-capture consent dialog. */
   consentRequest: PendingTimerStart | null;
   syncActiveTimer: () => Promise<void>;
-  startTimer: (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number) => Promise<boolean>;
+  startTimer: (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number, subProjectId?: string) => Promise<boolean>;
   confirmConsentAndStart: () => Promise<boolean>;
   cancelConsent: () => void;
   stopTimer: (notes?: string, stoppedAt?: string | Date) => Promise<boolean>;
@@ -263,6 +274,7 @@ function mapServerTimer(t: any, fallbackOvertime = false): ActiveTimerData {
     pausedAt: t.pausedAt || null,
     pausedSeconds: t.pausedSeconds || 0,
     project: t.project,
+    subProject: t.subProject || null,
     description: t.description,
   };
 }
@@ -324,6 +336,9 @@ function postTime(init: RequestInit) {
 export const useTimerStore = create<TimerState>((set, get) => {
   /** Apply the server's view of the active timer. Server state is authoritative. */
   const applyServerTimer = (serverTimer: any | null, extra: { serverNow?: string; schedule?: any; screenshotSetting?: any } = {}) => {
+    // Never adopt another person's timer (another person signed in on this browser in a different tab)
+    const me = useAuthStore.getState().user?.id;
+    if (serverTimer && me && serverTimer.userId && serverTimer.userId !== me) return;
     const previous = get().activeTimer;
     const schedule = extra.schedule !== undefined ? extra.schedule || get().schedule || null : get().schedule;
     const screenshotSetting = extra.screenshotSetting !== undefined ? extra.screenshotSetting || null : get().screenshotSetting;
@@ -345,8 +360,11 @@ export const useTimerStore = create<TimerState>((set, get) => {
     if (previous && previous.id === serverTimer.id && previous.targetDuration) {
       mapped.targetDuration = previous.targetDuration;
     }
+    // Keep the same object when the server sent nothing new (heartbeat and 30s sync), so pages and
+    // effects that depend on the timer do not re-render or re-fetch every time.
+    const unchanged = previous && JSON.stringify(previous) === JSON.stringify(mapped);
     set({
-      activeTimer: mapped,
+      activeTimer: unchanged ? previous : mapped,
       elapsedSeconds: computeTimerElapsedSeconds(mapped, Date.now() + serverOffset),
       isOutsideHours: Boolean(mapped.isOvertime),
       schedule,
@@ -361,11 +379,12 @@ export const useTimerStore = create<TimerState>((set, get) => {
     set({ activeTimer: null, elapsedSeconds: 0, isLoading: false, error: null });
     clearTimerSessionKeys(current?.id);
     stopScreenStream();
+    invalidateApiCache(); // project and sub task totals changed
   };
 
   const fetchServerState = (maxAgeMs = 0) => fetchTimeState(maxAgeMs);
 
-  const doStart = async ({ projectId, notes, isOvertimeOrDuration }: PendingTimerStart): Promise<boolean> => {
+  const doStart = async ({ projectId, notes, isOvertimeOrDuration, subProjectId }: PendingTimerStart): Promise<boolean> => {
     set({ isLoading: true, error: null, notice: null });
 
     // 1. Screen sharing must be established BEFORE anything is recorded on the server.
@@ -394,7 +413,7 @@ export const useTimerStore = create<TimerState>((set, get) => {
       const res = await postTime({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'START', projectId, description: notes, isOvertime, deviceId, screenShared: true }),
+        body: JSON.stringify({ action: 'START', projectId, subProjectId, description: notes, isOvertime, deviceId, screenShared: true }),
       });
       data = await res.json().catch(() => ({}));
       ok = res.ok && Boolean(data?.timer);
@@ -459,7 +478,7 @@ export const useTimerStore = create<TimerState>((set, get) => {
       }
     },
 
-    startTimer: async (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number) => {
+    startTimer: async (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number, subProjectId?: string) => {
       if (get().activeTimer) {
         set({ error: 'You already have a running timer. Stop it before starting a new one.' });
         return false;
@@ -467,10 +486,10 @@ export const useTimerStore = create<TimerState>((set, get) => {
       const setting = get().screenshotSetting;
       if (setting?.requireConsent && !hasScreenConsent()) {
         // Ask for consent first; the dialog's confirm button starts the timer (a fresh user gesture for the picker)
-        set({ consentRequest: { projectId, notes, isOvertimeOrDuration }, error: null });
+        set({ consentRequest: { projectId, notes, isOvertimeOrDuration, subProjectId }, error: null });
         return false;
       }
-      return doStart({ projectId, notes, isOvertimeOrDuration });
+      return doStart({ projectId, notes, isOvertimeOrDuration, subProjectId });
     },
 
     confirmConsentAndStart: async () => {
@@ -647,6 +666,9 @@ export const useTimerStore = create<TimerState>((set, get) => {
 export interface ChatState {
   isOpen: boolean;
   activeConvId: string | null;
+  /** Opened from a project: the panel shows that project's chat only, without the channel list */
+  projectOnly: boolean;
+  openProjectChat: (projectId: string) => void;
   unreadCounts: Record<string, number>;
   totalUnreadCount: number;
   onlineCount: number;
@@ -666,14 +688,23 @@ export interface ChatState {
 export const useChatStore = create<ChatState>((set) => ({
   isOpen: false,
   activeConvId: null,
+  projectOnly: false,
   unreadCounts: {},
   totalUnreadCount: 0,
   onlineCount: 0,
   isConnected: false,
+  // Any other way of opening or closing the panel shows the full chat again
   setIsOpen: (isOpen) =>
     set((state) => ({
       isOpen: typeof isOpen === 'function' ? isOpen(state.isOpen) : isOpen,
+      projectOnly: false,
     })),
+  openProjectChat: (projectId) =>
+    set((state) => {
+      const unreadCounts = { ...state.unreadCounts, [projectId]: 0 };
+      const totalUnreadCount = Object.values(unreadCounts).reduce((acc, c) => acc + (c || 0), 0);
+      return { isOpen: true, activeConvId: projectId, projectOnly: true, unreadCounts, totalUnreadCount };
+    }),
   openChat: (convId) =>
     set((state) => {
       const activeConvId = convId !== undefined ? convId : state.activeConvId;
@@ -684,6 +715,7 @@ export const useChatStore = create<ChatState>((set) => ({
       return {
         isOpen: true,
         activeConvId,
+        projectOnly: false,
         unreadCounts,
         totalUnreadCount,
       };
@@ -691,8 +723,9 @@ export const useChatStore = create<ChatState>((set) => ({
   toggleChat: () =>
     set((state) => ({
       isOpen: !state.isOpen,
+      projectOnly: false,
     })),
-  closeChat: () => set({ isOpen: false }),
+  closeChat: () => set({ isOpen: false, projectOnly: false }),
   setActiveConvId: (convId) => set({ activeConvId: convId }),
   setAllUnreadCounts: (counts) => {
     const total = Object.values(counts).reduce((acc, c) => acc + (c || 0), 0);
@@ -714,3 +747,27 @@ export const useChatStore = create<ChatState>((set) => ({
   setOnlineCount: (count) => set({ onlineCount: count }),
   setIsConnected: (connected) => set({ isConnected: connected }),
 }));
+
+// One browser holds one sign-in. When another tab signs in as a different person (or signs out), this tab
+// stops tracking at once and goes to the sign-in page instead of silently acting for the new person.
+if (typeof window !== 'undefined') {
+  useAuthStore.subscribe((state) => {
+    const id = state.user?.id;
+    if (!id) return;
+    try {
+      if (localStorage.getItem(SESSION_USER_KEY) !== id) localStorage.setItem(SESSION_USER_KEY, id);
+    } catch {}
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key !== SESSION_USER_KEY) return;
+    const me = useAuthStore.getState().user?.id;
+    if (!me || event.newValue === me) return;
+    try {
+      if (isScreenStreamActive()) stopScreenStream();
+    } catch {}
+    // Cleared before leaving so the unload handler does not pause the new person's timer
+    useTimerStore.setState({ activeTimer: null, elapsedSeconds: 0 });
+    useAuthStore.setState({ user: null, token: null });
+    window.location.replace(event.newValue ? '/login?switched=1' : '/login');
+  });
+}

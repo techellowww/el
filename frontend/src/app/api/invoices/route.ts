@@ -23,8 +23,8 @@ export async function GET(request: Request) {
     where: whereClause,
     orderBy: { createdAt: "desc" },
     include: {
-      client: { select: { id: true, name: true, company: true, email: true } },
-      project: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, company: true, email: true, isActive: true } },
+      project: { select: { id: true, name: true, isActive: true } },
       items: true,
       payments: true,
     },

@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { decodeStoredAttachment } from "@/services/chatShared";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
+import { assignmentCovers } from "@/services/clientAssignments";
 
 // GET /api/chat/attachments/:id -> download a chat attachment (staff session, same account, assigned client)
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -12,15 +13,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const message = await prisma.message.findFirst({
     where: { id, accountId: session.accountId, isDeleted: false },
-    select: { clientId: true, attachmentUrl: true, attachmentName: true, client: { select: { company: true } } },
+    select: { clientId: true, projectId: true, attachmentUrl: true, attachmentName: true, client: { select: { company: true } } },
   });
   if (!message?.attachmentUrl) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   if (session.role === "EMPLOYEE" && message.client?.company !== GENERAL_TEAM_COMPANY) {
     const assignment = await prisma.clientAssignment.findUnique({
       where: { clientId_userId: { clientId: message.clientId, userId: session.userId } },
+      include: { projects: { select: { id: true } } },
     });
-    if (!assignment) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!assignment || !assignmentCovers(assignment, message.projectId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   const file = decodeStoredAttachment(message.attachmentUrl);

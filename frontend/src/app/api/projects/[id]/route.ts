@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { errorResponse, requireSession } from "@/lib/api";
-import { requireClientAccess } from "@/lib/auth/access";
+import { requireClientAccess, requireProjectAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import { getSubProjectsByProject } from "@/services/subProjectService";
-import { invalidateProjectsCache } from "@/app/api/projects/route";
+import { setProjectTeam } from "@/services/clientAssignments";
+import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 
 export async function GET(
   request: Request,
@@ -18,7 +19,7 @@ export async function GET(
     where: { id, accountId: session.accountId },
     include: {
       client: {
-        select: { id: true, name: true, company: true, email: true },
+        select: { id: true, name: true, company: true, email: session.role === "ADMIN" },
       },
       statusUpdates: {
         orderBy: { createdAt: "desc" },
@@ -32,12 +33,13 @@ export async function GET(
     },
   });
 
-  if (!project) {
+  // An inactive project is hidden from employees
+  if (!project || (session.role === "EMPLOYEE" && !project.isActive)) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
   try {
-    await requireClientAccess(session, project.clientId);
+    await requireProjectAccess(session, project);
   } catch (error: any) {
     return errorResponse(error, { notFound: "Project not found" });
   }
@@ -65,7 +67,11 @@ export async function PATCH(
 
   try {
     const body = await request.json();
-    const { clientId, name, description, stage, stagingUrl, liveUrl } = body;
+    const { clientId, name, description, stage, stagingUrl, liveUrl, isActive } = body;
+
+    const teamUserIds: string[] | null = Array.isArray(body.teamUserIds)
+      ? body.teamUserIds.filter((u: unknown): u is string => typeof u === "string")
+      : null;
 
     if (name !== undefined && !name.trim()) {
       return NextResponse.json({ error: "Project name is required" }, { status: 400 });
@@ -91,11 +97,14 @@ export async function PATCH(
       where: { id },
       data: {
         clientId: clientId || undefined,
+        // Moved to another client: the old client's employees no longer have it by name
+        assignments: clientId && clientId !== existingProject.clientId ? { set: [] } : undefined,
         name: name !== undefined ? name.trim() : undefined,
         description: description !== undefined ? description?.trim() || null : undefined,
         stage: stage ?? undefined,
         stagingUrl: stagingUrl !== undefined ? stagingUrl?.trim() || null : undefined,
         liveUrl: liveUrl !== undefined ? liveUrl?.trim() || null : undefined,
+        isActive: typeof isActive === "boolean" ? isActive : undefined,
       },
       include: {
         client: {
@@ -111,11 +120,28 @@ export async function PATCH(
         action: "UPDATE",
         entityType: "PROJECT",
         entityId: updated.id,
-        details: JSON.stringify({ name: updated.name, stage: updated.stage }),
+        details: JSON.stringify({ name: updated.name, stage: updated.stage, isActive: updated.isActive }),
       },
     });
 
-    invalidateProjectsCache(session.accountId);
+    // Team chosen in the project form
+    if (teamUserIds) {
+      const team = await setProjectTeam(prisma, {
+        accountId: session.accountId,
+        clientId: updated.clientId,
+        projectId: updated.id,
+        userIds: teamUserIds,
+      });
+      if (team.added.length > 0) {
+        notifyNewClientAssignments({
+          accountId: session.accountId,
+          before: team.before,
+          after: team.added,
+          assignedByUserId: session.userId,
+        }).catch((err: any) => console.warn("[Assignment notification error]:", err?.message));
+      }
+    }
+
 
     return NextResponse.json({ project: updated });
   } catch (error: any) {
@@ -181,7 +207,6 @@ export async function DELETE(
       });
     });
 
-    invalidateProjectsCache(session.accountId);
 
     return NextResponse.json({
       success: true,

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword, generateToken, setAuthCookie } from '@/lib/auth/requestAuth';
 import { logAuditEvent } from '@/services/audit';
+import { getSessionUser } from '@/lib/auth';
+import { runningTimerHolder, timerRunningMessage } from '@/services/browserSession';
 
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -92,6 +94,18 @@ export async function POST(request: Request) {
         { error: 'Your account has been deactivated. Please contact an administrator.' },
         { status: 403 }
       );
+    }
+
+    // One person per browser while a timer runs: a different person may not sign in on top of a running timer
+    const current = await getSessionUser(request).catch(() => null);
+    if (current && current.userId !== user.id) {
+      const holder = await runningTimerHolder(current.userId);
+      if (holder) {
+        return NextResponse.json(
+          { error: timerRunningMessage(holder), code: 'TIMER_RUNNING_FOR_OTHER_USER' },
+          { status: 409 }
+        );
+      }
     }
 
     // Ensure profile fields are present even if cached schema differs

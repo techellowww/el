@@ -26,6 +26,8 @@ import {
   Loader2,
   HardDrive,
   FolderDown,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface ScreenshotRecord {
@@ -59,7 +61,7 @@ const getTodayDateString = () => formatLocalDate(new Date());
 
 export default function ScreenshotModulePage() {
   const { user } = useAuthStore();
-  const { activeTimer, elapsedSeconds } = useTimerStore();
+  const activeTimer = useTimerStore((s) => s.activeTimer);
   const isAdmin = user?.role === 'ADMIN';
 
   // 5.1 Enable/Disable (Default false)
@@ -116,6 +118,36 @@ export default function ScreenshotModulePage() {
   // Only the visible page is fetched: each record carries its image
   const pager = usePager(totalCount, 10, `${filterUserId}|${filterProjectId}|${filterStartDate}|${filterEndDate}`);
   const latestRequest = useRef(0);
+
+  // Viewer navigation follows the table order (newest first) and continues onto the neighbouring table page
+  const openAfterLoad = useRef<'first' | 'last' | null>(null);
+  const previewIndex = previewScreenshot ? screenshots.findIndex((s) => s.id === previewScreenshot.id) : -1;
+  const previewPosition = (pager.page - 1) * pager.pageSize + previewIndex + 1;
+  const canShowPrevious = previewIndex >= 0 && previewPosition > 1 && !isLoading;
+  const canShowNext = previewIndex >= 0 && previewPosition < totalCount && !isLoading;
+
+  const showAdjacentScreenshot = (step: -1 | 1) => {
+    if (step === 1 ? !canShowNext : !canShowPrevious) return;
+    const neighbour = screenshots[previewIndex + step];
+    if (neighbour) {
+      setPreviewScreenshot(neighbour);
+    } else {
+      openAfterLoad.current = step === 1 ? 'first' : 'last';
+      pager.setPage(pager.page + step);
+    }
+  };
+
+  // Keyboard: arrow keys move between screenshots, Escape closes the viewer
+  useEffect(() => {
+    if (!previewScreenshot) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') showAdjacentScreenshot(-1);
+      else if (e.key === 'ArrowRight') showAdjacentScreenshot(1);
+      else if (e.key === 'Escape') setPreviewScreenshot(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   useEffect(() => {
     if (isAdmin) {
@@ -209,14 +241,23 @@ export default function ScreenshotModulePage() {
       if (res.ok) {
         const data = await res.json();
         if (requestId !== latestRequest.current) return; // a newer page or filter was requested
-        setScreenshots(data.screenshots || []);
+        const list: ScreenshotRecord[] = data.screenshots || [];
+        setScreenshots(list);
+        const edge = openAfterLoad.current;
+        if (edge && list.length > 0) {
+          // Keep the viewer closed if it was closed while the page was loading
+          setPreviewScreenshot((open) => open && (edge === 'first' ? list[0] : list[list.length - 1]));
+        }
         setTotalCount(data.totalCount || 0);
         setSelectedIds(new Set());
       }
     } catch (err) {
       console.error('Error fetching screenshots:', err);
     } finally {
-      if (requestId === latestRequest.current) setIsLoading(false);
+      if (requestId === latestRequest.current) {
+        openAfterLoad.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -253,7 +294,7 @@ export default function ScreenshotModulePage() {
 
       const data = await res.json();
       if (res.ok) {
-        invalidateApiCache('/api/screenshots/settings');
+        invalidateApiCache();
         setMessage({
           type: 'success',
           text: `Screenshot configuration saved. Status: ${payload.enabled ? 'Active' : 'Disabled'}, Interval: ${payload.intervalMinutes}m, Retention: ${payload.retentionDays} days, Auto-Backup: ${payload.autoBackupEnabled ? 'Enabled' : 'Disabled'}.`,
@@ -475,7 +516,7 @@ export default function ScreenshotModulePage() {
       });
       const data = await res.json();
       if (res.ok) {
-        invalidateApiCache('/api/screenshots/settings');
+        invalidateApiCache();
         setMessage({
           type: 'success',
           text: data.message || `Cleanup complete: ${data.deletedCount || 0} old screenshots purged.`,
@@ -525,7 +566,7 @@ export default function ScreenshotModulePage() {
         timeEntryId: activeTimer.id,
         projectCode: (activeTimer.project as any)?.code || '',
         projectName: activeTimer.project.name,
-        elapsedSeconds,
+        elapsedSeconds: useTimerStore.getState().elapsedSeconds,
         intervalMinutes,
       });
 
@@ -566,7 +607,7 @@ export default function ScreenshotModulePage() {
 
       const data = await res.json();
       if (res.ok) {
-        invalidateApiCache('/api/screenshots/settings');
+        invalidateApiCache();
         setMessage({
           type: 'success',
           text: `Successfully deleted ${data.deletedCount || selectedIds.size} screenshot(s).`,
@@ -597,7 +638,7 @@ export default function ScreenshotModulePage() {
       });
       const data = await res.json();
       if (res.ok) {
-        invalidateApiCache('/api/screenshots/settings');
+        invalidateApiCache();
         setMessage({
           type: 'success',
           text: 'Screenshot successfully deleted.',
@@ -1528,9 +1569,11 @@ export default function ScreenshotModulePage() {
                 <div>
                   <h3 className="card-title text-text-primary flex items-center gap-2">
                     <span>{previewScreenshot.user.name}</span>
-                    <span className="helper-text font-mono text-text-secondary">
-                      ({previewScreenshot.user.employeeId})
-                    </span>
+                    {previewScreenshot.user.employeeId && (
+                      <span className="helper-text font-mono text-text-secondary">
+                        ({previewScreenshot.user.employeeId})
+                      </span>
+                    )}
                   </h3>
                   <p className="helper-text text-text-secondary font-mono">
                     Captured at {new Date(previewScreenshot.capturedAt).toLocaleString()}
@@ -1572,13 +1615,34 @@ export default function ScreenshotModulePage() {
             </div>
 
             {/* High-res Image Container */}
-            <div className="flex-1 overflow-auto rounded-xl bg-slate-950 border border-border flex items-center justify-center p-2 min-h-[300px]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewScreenshot.imageUrl}
-                alt="Captured screenshot preview"
-                className="max-w-full max-h-[60vh] object-contain rounded-lg"
-              />
+            <div className="relative flex-1 min-h-0 flex">
+              <div className="flex-1 overflow-auto rounded-xl bg-slate-950 border border-border flex items-center justify-center p-2 min-h-[200px] sm:min-h-[300px]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewScreenshot.imageUrl}
+                  alt="Captured screenshot preview"
+                  className="max-w-full max-h-[60vh] object-contain rounded-lg"
+                />
+              </div>
+              {([
+                [-1, 'Previous screenshot', canShowPrevious, 'left-2 sm:left-3', ChevronLeft],
+                [1, 'Next screenshot', canShowNext, 'right-2 sm:right-3', ChevronRight],
+              ] as const).map(([step, label, enabled, side, Icon]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-label={label}
+                  title={`${label} (${step === 1 ? '→' : '←'})`}
+                  disabled={!enabled}
+                  onClick={() => showAdjacentScreenshot(step)}
+                  className={`absolute top-1/2 -translate-y-1/2 ${side} w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-800 border border-border shadow-lg flex items-center justify-center transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed`}
+                >
+                  <Icon className="w-5 h-5" />
+                </button>
+              ))}
+              {isLoading && (
+                <Loader2 className="absolute left-1/2 top-1/2 -ml-4 -mt-4 w-8 h-8 animate-spin text-white drop-shadow" />
+              )}
             </div>
 
             {/* Metadata Footer */}
@@ -1590,6 +1654,12 @@ export default function ScreenshotModulePage() {
                   </span>
                 )}
               </div>
+
+              {previewIndex >= 0 && (
+                <span className="font-mono font-semibold text-text-primary" aria-live="polite">
+                  {previewPosition} of {totalCount}
+                </span>
+              )}
 
               <button
                 type="button"

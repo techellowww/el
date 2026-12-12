@@ -184,6 +184,14 @@ try {
         console.log(`ℹ️ [deploy-prepare] Database already contains ${userCount} users. User seeding skipped.`);
       }
 
+      // Older time entries named their sub task only as "[Task name]" in the description: link them (safe to repeat)
+      const linked = await prisma.$executeRawUnsafe(`
+        UPDATE clienthub.ch_time_entries t SET "subProjectId" = s.id
+        FROM clienthub.ch_sub_projects s
+        WHERE t."subProjectId" IS NULL AND s."projectId" = t."projectId" AND s."accountId" = t."accountId"
+          AND POSITION('[' || s.name || ']' IN COALESCE(t.description, '')) > 0`);
+      console.log(`🔗 [deploy-prepare] Linked ${linked} older time entries to their sub task.`);
+
       // 4. Ensure EmailScheduleSetting is seeded with valid working SMTP credentials
       console.log('📧 [deploy-prepare] Ensuring EmailScheduleSetting SMTP configuration...');
       const defaultSmtpUser = process.env.SMTP_USER || '';

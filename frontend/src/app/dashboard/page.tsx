@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore, useTimerStore, useChatStore, formatSecondsToTimer, checkIsAfterOfficeHours, fetchTimeState } from "@/lib/store";
 import { getStageBadge, newestFirst } from "@/lib/utils";
 import { invoiceDueInfo } from "@/lib/invoiceDue";
@@ -43,7 +44,9 @@ function DashboardTodayLoggedTime({ baseEntriesSeconds, hasActiveTimer }: { base
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
-  const { activeTimer, schedule, syncActiveTimer, startTimer, stopTimer } = useTimerStore();
+  const { activeTimer, schedule, syncActiveTimer, startTimer, stopTimer } = useTimerStore(
+    useShallow((s) => ({ activeTimer: s.activeTimer, schedule: s.schedule, syncActiveTimer: s.syncActiveTimer, startTimer: s.startTimer, stopTimer: s.stopTimer }))
+  );
 
   const cachedProjects = getCachedData<{ projects: any[] }>("/api/projects")?.projects;
   const [clients, setClients] = useState<any[]>(() => getCachedData<{ clients: any[] }>("/api/clients")?.clients || []);
@@ -51,7 +54,7 @@ export default function DashboardPage() {
   const [recentEntries, setRecentEntries] = useState<any[]>([]);
   const unreadChatCount = useChatStore((st) => st.totalUnreadCount);
   const [unpaidInvoices, setUnpaidInvoices] = useState<any[]>([]);
-  const [pendingProposals, setPendingProposals] = useState<any[]>(() => getCachedData<{ proposals: any[] }>("/api/proposals")?.proposals || []);
+  const [pendingProposals, setPendingProposals] = useState<any[]>([]);
   const [failedAlerts, setFailedAlerts] = useState<any[]>([]);
   const [isRetryingAlerts, setIsRetryingAlerts] = useState<boolean>(false);
   const [isDismissingAlerts, setIsDismissingAlerts] = useState<boolean>(false);
@@ -93,8 +96,10 @@ export default function DashboardPage() {
           setQuickProjectId((prev) => prev || fetchedProjects[0].id);
         }
         setRecentEntries(tData.entries || []);
-        setUnpaidInvoices(sortUnpaidInvoices(iData.invoices || []));
-        setPendingProposals(prData.proposals || []);
+        // Records of an inactive client or project are listed in the Invoices / Proposals pages only
+        const isActiveRecord = (r: any) => r.client?.isActive !== false && r.project?.isActive !== false;
+        setUnpaidInvoices(sortUnpaidInvoices((iData.invoices || []).filter(isActiveRecord)));
+        setPendingProposals((prData.proposals || []).filter(isActiveRecord));
         setFailedAlerts(aData.alerts || []);
       } catch (err) {
         console.error("Dashboard data load error:", err);
@@ -152,10 +157,10 @@ export default function DashboardPage() {
     setIsStartingTimer(true);
     setTimerActionError(null);
     try {
-      const { projectId: targetProjectId, description: finalDesc } = splitProjectChoice(quickProjectId, quickTaskDesc);
+      const { projectId, subProjectId } = splitProjectChoice(quickProjectId);
 
       const overtime = forceOvertime !== undefined ? forceOvertime : isAfterHours;
-      const ok = await startTimer(targetProjectId, finalDesc || undefined, overtime);
+      const ok = await startTimer(projectId, quickTaskDesc.trim() || undefined, overtime, subProjectId);
       if (ok) {
         setQuickTaskDesc("");
       } else {
@@ -243,7 +248,7 @@ export default function DashboardPage() {
             <p className="body-text text-text-secondary max-w-2xl">
               {isAdmin
                 ? "Manage agency client deliverables, review project stages, track team working hours, and generate private client portals."
-                : "View your assigned clients, record working time against authorized projects, and collaborate with your agency."}
+                : "View your projects, record your working time, and chat with your team."}
             </p>
           </div>
 
@@ -301,6 +306,7 @@ export default function DashboardPage() {
                     />
                     <p className="helper-text text-text-primary font-semibold truncate">
                       {activeTimer.project?.name || "Running..."}
+                      {activeTimer.subProject && ` › ${activeTimer.subProject.name}`}
                     </p>
                   </div>
                   <p className="text-[11px] text-text-secondary mt-0.5 flex items-center gap-1 truncate">
@@ -459,12 +465,13 @@ export default function DashboardPage() {
       )}
 
       {/* KPI Cards Grid */}
-      <div className={`grid grid-cols-2 ${isAdmin ? "lg:grid-cols-3 xl:grid-cols-6" : "xl:grid-cols-4"} gap-3 sm:gap-4`}>
-        {/* Clients Metric */}
+      <div className={`grid grid-cols-2 ${isAdmin ? "lg:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1"} gap-3 sm:gap-4`}>
+        {/* Clients Metric (Admin only, like the Clients page) */}
+        {isAdmin && (
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs space-y-2">
           <div className="flex items-center justify-between text-text-secondary">
             <span className="text-xs font-semibold text-text-secondary">
-              {isAdmin ? "Total Clients" : "Assigned Clients"}
+              Active Clients
             </span>
             <Users className="w-4 h-4 text-primary" />
           </div>
@@ -472,12 +479,13 @@ export default function DashboardPage() {
             {loading ? "…" : clients.length}
           </div>
           <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
-            <span>{isAdmin ? "Agency roster" : "Assigned"}</span>
+            <span>Agency roster</span>
             <Link href="/clients" className="text-primary hover:underline font-semibold">
               View &rarr;
             </Link>
           </p>
         </div>
+        )}
 
         {/* Projects Metric */}
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs space-y-2">
@@ -711,7 +719,7 @@ export default function DashboardPage() {
       )}
 
       {/* Two Column Layout: Open Projects Pipeline & Accessible Clients */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+      <div className={`grid grid-cols-1 ${isAdmin ? "lg:grid-cols-2" : ""} gap-8 items-start`}>
         {/* Active Projects Pipeline */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -819,12 +827,13 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Accessible Clients */}
+        {/* Agency Clients (Admin only) */}
+        {isAdmin && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="section-heading text-text-primary flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" />
-              <span>{isAdmin ? "Agency Clients" : "Your Assigned Clients"}</span>
+              <span>Agency Clients</span>
             </h2>
             <Link
               href="/clients"
@@ -840,7 +849,7 @@ export default function DashboardPage() {
             </div>
           ) : clients.length === 0 ? (
             <div className="p-8 flex items-center justify-center text-center bg-slate-50/50 border border-border rounded-card body-text text-text-secondary">
-              No clients assigned to your account.
+              No clients yet.
             </div>
           ) : (
             <div
@@ -865,13 +874,14 @@ export default function DashboardPage() {
                   </div>
 
                   <span className="label-text font-medium text-text-secondary bg-slate-50 px-2.5 py-1 rounded-full border border-border shrink-0">
-                    {c.projects?.length || 0} Projects
+                    {c.projects?.length || 0} {(c.projects?.length || 0) === 1 ? "Project" : "Projects"}
                   </span>
                 </div>
               ))}
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

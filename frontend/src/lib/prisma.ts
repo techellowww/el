@@ -38,7 +38,7 @@ const globalForPrisma = globalThis as unknown as {
   prisma: any | undefined;
 };
 
-const SCHEMA_VERSION = '2026-11-19-profile-v1';
+const SCHEMA_VERSION = '2026-12-11-calendar-access-v1';
 
 export const db =
   globalForPrisma.prisma && globalForPrisma.prisma._schemaVersion === SCHEMA_VERSION

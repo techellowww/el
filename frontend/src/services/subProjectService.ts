@@ -23,7 +23,7 @@ export async function ensureSubProjectsTableExists(): Promise<void> {
 }
 
 /**
- * Retrieves all sub-projects belonging to a specific project.
+ * Retrieves all sub tasks (SubProject rows) belonging to a specific project.
  */
 export async function getSubProjectsByProject(projectId: string): Promise<SubProject[]> {
   try {
@@ -50,7 +50,7 @@ export async function getSubProjectsByProject(projectId: string): Promise<SubPro
 }
 
 /**
- * Creates a new sub-project within a project.
+ * Creates a new sub task within a project.
  */
 export async function createSubProject(data: {
   projectId: string;
@@ -97,7 +97,7 @@ export async function createSubProject(data: {
 }
 
 /**
- * Updates an existing sub-project.
+ * Updates an existing sub task.
  */
 export async function updateSubProject(
   id: string,
@@ -158,10 +158,22 @@ export async function updateSubProject(
 }
 
 /**
- * Deletes a sub-project.
+ * Deletes a sub task. Its time entries stay on the project, with the task name kept in their description.
  */
 export async function deleteSubProject(id: string, accountId: string): Promise<boolean> {
   await ensureSubProjectsTableExists();
+
+  const task = await prisma.subProject.findFirst({ where: { id, accountId }, select: { name: true } });
+  if (!task) return false;
+  const tag = `[${task.name}]`;
+  await prisma.$executeRawUnsafe(
+    `UPDATE clienthub.ch_time_entries
+     SET description = TRIM($1 || ' ' || COALESCE(description, ''))
+     WHERE "subProjectId" = $2 AND "accountId" = $3 AND POSITION($1 IN COALESCE(description, '')) = 0`,
+    tag,
+    id,
+    accountId
+  );
 
   const count = await prisma.$executeRawUnsafe(
     `DELETE FROM clienthub.ch_sub_projects WHERE id = $1 AND "accountId" = $2`,

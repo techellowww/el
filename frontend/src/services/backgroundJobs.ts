@@ -1,3 +1,4 @@
+import { assignmentCovers } from "./clientAssignments";
 import { prisma } from "@/lib/prisma";
 import { queueNotification, processNotificationQueue } from "./notificationService";
 import { cleanupOldScreenshotsForAllAccounts } from "./screenshotCleanup";
@@ -202,6 +203,8 @@ export async function queueRetainerWarnings(accountId?: string): Promise<number>
   const activeProjects = await prisma.project.findMany({
     where: {
       budgetHours: { gt: 0 },
+      isActive: true,
+      client: { isActive: true },
       ...(accountId ? { accountId } : {}),
     },
     include: {
@@ -272,7 +275,7 @@ async function queueUnreadClientChatEmails(now: Date): Promise<number> {
       createdAt: { lte: new Date(now.getTime() - UNREAD_CHAT_DELAY_MS), gte: new Date(now.getTime() - UNREAD_CHAT_LOOKBACK_MS) },
     },
     orderBy: { createdAt: "asc" },
-    select: { id: true, accountId: true, clientId: true, createdAt: true, senderType: true, senderUserId: true },
+    select: { id: true, accountId: true, clientId: true, projectId: true, createdAt: true, senderType: true, senderUserId: true },
   });
   if (pending.length === 0) return 0;
 
@@ -289,7 +292,7 @@ async function queueUnreadClientChatEmails(now: Date): Promise<number> {
     const accountId = messages[0].accountId;
     const client = await prisma.client.findFirst({
       where: { id: clientId, accountId },
-      select: { name: true, email: true, assignments: { select: { userId: true } } },
+      select: { name: true, email: true, assignments: { select: { userId: true, allProjects: true, projects: { select: { id: true } } } } },
     });
     if (!client) continue;
     const type = `CHAT_UNREAD_${clientId}`;
@@ -301,7 +304,7 @@ async function queueUnreadClientChatEmails(now: Date): Promise<number> {
         isActive: true,
         OR: [{ role: "ADMIN" }, { id: { in: client.assignments.map((a: any) => a.userId) } }],
       },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, role: true },
     });
     const reads = await prisma.messageRead.findMany({
       where: { clientId, userId: { in: staff.map((u: any) => u.id) } },
@@ -312,8 +315,13 @@ async function queueUnreadClientChatEmails(now: Date): Promise<number> {
     for (const member of staff) {
       if (!member.email) continue;
       const lastRead = readAt.get(member.id);
+      // An employee is only told about chats of their own projects
+      const assignment = client.assignments.find((a: any) => a.userId === member.id);
       const firstUnread = messages.find(
-        (m: any) => m.senderUserId !== member.id && (!lastRead || m.createdAt > lastRead)
+        (m: any) =>
+          m.senderUserId !== member.id &&
+          (!lastRead || m.createdAt > lastRead) &&
+          (member.role === "ADMIN" || (assignment && assignmentCovers(assignment, m.projectId)))
       );
       if (!firstUnread) continue;
       const alreadyNotified = await prisma.notification.findFirst({
@@ -334,7 +342,7 @@ async function queueUnreadClientChatEmails(now: Date): Promise<number> {
             "Open ClientHub to read and reply.",
           ],
           buttonText: "Open Chat",
-          buttonUrl: `${appUrl}/clients`,
+          buttonUrl: `${appUrl}/dashboard`,
         },
       });
       if (record) queued++;

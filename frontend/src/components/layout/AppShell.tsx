@@ -73,10 +73,10 @@ function getPageMetadata(pathname: string) {
 
 function prefetchRouteData(href: string, isAdmin: boolean) {
   if (href === '/clients') {
-    prefetchApi('/api/clients');
+    prefetchApi('/api/clients?include=inactive');
     if (isAdmin) prefetchApi('/api/employees');
   } else if (href === '/projects') {
-    prefetchApi('/api/projects');
+    prefetchApi('/api/projects?include=inactive');
     prefetchApi('/api/clients');
   } else if (href === '/proposals') {
     prefetchApi('/api/proposals');
@@ -898,7 +898,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const isAdmin = user?.role === 'ADMIN';
   // Admin-only modules, including their sub-pages (e.g. /invoices/<id>/preview). The APIs refuse employees
   // too; this only keeps the page from being shown.
-  const isAdminOnlyRoute = ['/proposals', '/invoices', '/settings', '/employees', '/mail', '/screenshot'].some(
+  const isAdminOnlyRoute = ['/clients', '/proposals', '/invoices', '/settings', '/employees', '/mail', '/screenshot'].some(
     (base) => pathname === base || pathname.startsWith(base + '/')
   );
 
@@ -956,7 +956,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
       title: 'OPERATIONS',
       items: [
         { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
-        { href: '/clients', label: 'Clients', icon: Users },
+        ...(isAdmin ? [{ href: '/clients', label: 'Clients', icon: Users }] : []),
         { href: '/projects', label: 'Projects', icon: FolderKanban },
         { href: '/calendar', label: 'Calendar', icon: Calendar },
         { href: '/time-sheet', label: 'Time Sheet', icon: Clock },
@@ -1105,7 +1105,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                   <SidebarTimerBadge />
                 </div>
                 <p className="text-xs text-slate-200 font-medium truncate mt-1.5">
-                  {activeTimer.project.name}
+                  {activeTimer.project.name}{activeTimer.subProject && ` › ${activeTimer.subProject.name}`}
                 </p>
                 <p className="text-[10px] text-slate-400 mt-1">
                   Started at {new Date(activeTimer.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
@@ -1521,7 +1521,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                     </span>
                   </div>
                   <p className="text-xs text-white font-medium truncate mb-2">
-                    {activeTimer.project.name}
+                    {activeTimer.project.name}{activeTimer.subProject && ` › ${activeTimer.subProject.name}`}
                   </p>
                   <button
                     id="mobile-drawer-stop-timer"
@@ -1655,7 +1655,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                         <h4 className="text-sm font-semibold text-amber-900 flex items-center gap-2">
                           <span>Timer Paused: Screen Sharing Required</span>
                           <span className="text-[10px] uppercase font-semibold tracking-wider px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
-                            {activeTimer.project.name}
+                            {activeTimer.project.name}{activeTimer.subProject && ` › ${activeTimer.subProject.name}`}
                           </span>
                         </h4>
                         <p className="text-xs text-amber-800/90 mt-0.5">
