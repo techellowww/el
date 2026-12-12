@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'To Date must be on or after From Date.' }, { status: 400 });
     }
 
-    const report = await getCustomReport({ startDate: start, endDate: end });
+    const report = await getCustomReport({ accountId: user.accountId, startDate: start, endDate: end });
 
     return NextResponse.json({
       success: true,

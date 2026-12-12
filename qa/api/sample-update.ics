@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//ClientHub//Agency Operations//EN
+CALSCALE:GREGORIAN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:cc81b72d-8393-4712-a6a8-7fb37eac7ba2@clienthub.local
+DTSTAMP:20261212T095943Z
+DTSTART:20261215T115943Z
+DTEND:20261215T125943Z
+SUMMARY:[QA] Internal sync (moved)
+DESCRIPTION:Meeting / Google Meet Link: https://meet.example.com/qa
+LOCATION:https://meet.example.com/qa
+URL:https://meet.example.com/qa
+ORGANIZER;CN=Adminzz:mailto:billing@antigravity.test
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Alex Miller (Employee):mailto:employee@clienthub.local
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Adminzz:mailto:admin@clienthub.local
+STATUS:CONFIRMED
+SEQUENCE:1
+END:VEVENT
+END:VCALENDAR

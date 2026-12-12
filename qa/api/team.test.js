@@ -1,0 +1,26 @@
+const { call, p, check, done } = require("./lib.js");
+(async () => {
+  if ((await p.$queryRawUnsafe("select current_database() d"))[0].d !== "el_app_qa") throw new Error("wrong db");
+  const E = "user-employee-alpha";
+  const C = (await call("admin", "POST", "/api/clients", { name: "QA Team Client", email: "qa-team@clienthub.local" })).b.client.id;
+  const ids = async () => (await call("emp", "GET", "/api/projects")).b.projects.map((x) => x.id);
+  let r = await call("admin", "POST", "/api/projects", { clientId: C, name: "QA Team A", teamUserIds: [E] });
+  const A = r.b.project.id;
+  let a = await p.clientAssignment.findUnique({ where: { clientId_userId: { clientId: C, userId: E } }, include: { projects: true } });
+  check("TM1", "New project with a team member adds them with this project only", r.s === 201 && a && !a.allProjects && a.projects.map((x) => x.id).join() === A, a);
+  const B = (await call("admin", "POST", "/api/projects", { clientId: C, name: "QA Team B" })).b.project.id;
+  check("TM2", "Employee sees the project they are on, not the other", (await ids()).includes(A) && !(await ids()).includes(B));
+  check("TM3", "Assignment email queued for the new client", (await p.notification.count({ where: { type: "CLIENT_ASSIGNED", recipientEmail: "employee@clienthub.local", createdAt: { gte: new Date(Date.now() - 60000) } } })) === 1);
+  r = await call("admin", "PATCH", "/api/projects/" + B, { name: "QA Team B", teamUserIds: [E] });
+  check("TM4", "Edit project adds them to another project", r.s === 200 && (await ids()).includes(B));
+  await call("admin", "PATCH", "/api/projects/" + A, { name: "QA Team A", teamUserIds: [] });
+  check("TM5", "Unticking removes the project only", !(await ids()).includes(A) && (await ids()).includes(B));
+  await call("admin", "PATCH", "/api/clients/" + C, { assignedUserIds: [E], projectAccess: { [E]: { allProjects: true, projectIds: [] } } });
+  await call("admin", "PATCH", "/api/projects/" + A, { name: "QA Team A", teamUserIds: [] });
+  check("TM6", "An employee who sees all projects is not removed from the project form", (await ids()).includes(A));
+  r = await call("admin", "POST", "/api/projects", { clientId: C, name: "QA Team C", teamUserIds: ["user-admin-alpha", "nope"] });
+  check("TM7", "Admins and unknown ids are ignored", r.s === 201 && (await p.clientAssignment.count({ where: { clientId: C } })) === 1);
+  check("TM8", "Employee cannot set a team", (await call("emp", "PATCH", "/api/projects/" + A, { teamUserIds: [E] })).s === 403);
+  await done(__dirname + "/../results/team.results.json");
+  process.exit(0);
+})().catch((e) => { console.error("CRASH", e); process.exit(1); });

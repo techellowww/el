@@ -19,6 +19,25 @@ export interface CreateInvoiceParams {
   items: InvoiceItemInput[];
 }
 
+// Integer columns hold at most 2,147,483,647 cents
+const MAX_AMOUNT_CENTS = 2_000_000_000;
+const MAX_QUANTITY = 100_000;
+
+/** Time already on another invoice (sent, paid or locked) cannot be billed again. */
+async function assertTimeNotBilled(accountId: string, timeEntryIds: string[], db: any = prisma, exceptInvoiceId?: string) {
+  if (timeEntryIds.length === 0) return;
+  const billed = await db.timeEntry.findFirst({
+    where: {
+      id: { in: timeEntryIds },
+      accountId,
+      OR: [{ isLocked: true }, { invoiceId: { not: null } }],
+      ...(exceptInvoiceId ? { NOT: { invoiceId: exceptInvoiceId } } : {}),
+    },
+    select: { id: true },
+  });
+  if (billed) throw new Error("Some of this time is already on another invoice.");
+}
+
 /**
  * Creates a DRAFT invoice. Does not assign an invoice number yet.
  * Per Section 6: "Invoice numbers are given when the invoice is sent, in order, with no gaps."
@@ -27,28 +46,48 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
   if (!params.items || params.items.length === 0) {
     throw new Error("An invoice must contain at least one line item.");
   }
-  await assertOwnedRecords({
-    accountId: params.accountId,
-    clientId: params.clientId,
-    projectId: params.projectId,
-    timeEntryIds: params.items.map((i) => i.timeEntryId).filter(Boolean) as string[],
-  });
+  const dueDate = params.dueDate ? new Date(params.dueDate) : null;
+  if (dueDate && isNaN(dueDate.getTime())) throw new Error("The due date is not a valid date.");
 
-  // Calculate totals in integer cents
+  // Check every line before anything is saved: amounts are whole cents, never negative, and small enough
+  // for the database's integer columns.
   let subtotalCents = 0;
-  const preparedItems = params.items.map((item) => {
-    const qty = item.quantity && item.quantity > 0 ? item.quantity : 1;
-    const totalCents = Math.round(qty * item.unitPriceCents);
+  const preparedItems = params.items.map((item, i) => {
+    const line = `Line ${i + 1}`;
+    if (typeof item?.description !== "string" || !item.description.trim()) {
+      throw new Error(`${line}: a description is required.`);
+    }
+    const price = item.unitPriceCents;
+    if (typeof price !== "number" || !Number.isInteger(price) || price < 0) {
+      throw new Error(`${line}: the price must be zero or more, in whole cents.`);
+    }
+    const qty = item.quantity === undefined || item.quantity === null ? 1 : item.quantity;
+    if (typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > MAX_QUANTITY) {
+      throw new Error(`${line}: the quantity must be more than 0 and at most ${MAX_QUANTITY}.`);
+    }
+    const totalCents = Math.round(qty * price);
     subtotalCents += totalCents;
+    if (totalCents > MAX_AMOUNT_CENTS || subtotalCents > MAX_AMOUNT_CENTS) {
+      throw new Error(`${line}: the amount is too large.`);
+    }
     return {
       accountId: params.accountId,
       description: item.description.trim(),
       quantity: qty,
-      unitPriceCents: item.unitPriceCents,
+      unitPriceCents: price,
       totalCents,
       timeEntryId: item.timeEntryId || null,
     };
   });
+
+  const timeEntryIds = preparedItems.map((i) => i.timeEntryId).filter(Boolean) as string[];
+  await assertOwnedRecords({
+    accountId: params.accountId,
+    clientId: params.clientId,
+    projectId: params.projectId,
+    timeEntryIds,
+  });
+  await assertTimeNotBilled(params.accountId, timeEntryIds);
 
   const totalCents = subtotalCents; // Tax can be 0 or calculated
 
@@ -62,7 +101,7 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
       subtotalCents,
       taxCents: 0,
       totalCents,
-      dueDate: params.dueDate ? new Date(params.dueDate) : null,
+      dueDate,
       notes: params.notes?.trim() || null,
       items: {
         create: preparedItems,
@@ -133,6 +172,10 @@ export async function sendInvoice(invoiceId: string, accountId: string, userId?:
     const linkedTimeEntryIds = invoice.items
       .map((i: any) => i.timeEntryId)
       .filter(Boolean) as string[];
+
+    // Another draft may hold the same time; whichever is sent first bills it (the advisory lock above
+    // makes concurrent sends of this account run one after the other)
+    await assertTimeNotBilled(accountId, linkedTimeEntryIds, tx, invoice.id);
 
     if (linkedTimeEntryIds.length > 0) {
       await tx.timeEntry.updateMany({
@@ -231,6 +274,15 @@ export async function markInvoiceAsPaid(
     if (!invoice) throw new Error("Invoice not found");
     if (invoice.status === "PAID") throw new Error("Invoice is already marked as paid");
     if (invoice.status === "VOID") throw new Error("Cannot pay a voided invoice");
+    if (invoice.status !== "SENT") throw new Error("Send the invoice before marking it paid");
+
+    // Claim the SENT -> PAID change atomically: of several clicks at the same moment only one gets it,
+    // so exactly one payment is recorded
+    const claimed = await tx.invoice.updateMany({
+      where: { id: invoice.id, accountId, status: "SENT" },
+      data: { status: "PAID", paidAt: new Date() },
+    });
+    if (claimed.count !== 1) throw new Error("Invoice is already marked as paid");
 
     const payment = await tx.payment.create({
       data: {

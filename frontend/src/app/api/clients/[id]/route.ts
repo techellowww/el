@@ -236,16 +236,9 @@ export async function DELETE(
         },
       });
 
-      // Clean up subprojects in raw table ch_sub_projects
+      // Remove the projects' sub tasks (a failed raw statement here would abort the whole transaction)
       if (projectIds.length > 0) {
-        try {
-          await tx.$executeRawUnsafe(
-            `DELETE FROM clienthub.ch_sub_projects WHERE "projectId" = ANY($1::text[])`,
-            projectIds
-          );
-        } catch {
-          // ch_sub_projects might not exist in all environments
-        }
+        await tx.subProject.deleteMany({ where: { projectId: { in: projectIds } } });
 
         // Unlink project relations that don't cascade on delete
         await tx.event.updateMany({

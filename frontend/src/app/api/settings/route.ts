@@ -66,8 +66,26 @@ export async function PATCH(request: Request) {
   const session = await requireSession(request, { admin: true });
   if (session instanceof NextResponse) return session;
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
   const { name, currency, logoUrl, replyToEmail, emailSettings } = body;
+
+  if (name !== undefined && (typeof name !== "string" || !name.trim() || name.trim().length > 120)) {
+    return NextResponse.json({ error: "Agency name is required (up to 120 characters)." }, { status: 400 });
+  }
+  if (currency !== undefined && (typeof currency !== "string" || !/^[A-Za-z]{3}$/.test(currency.trim()))) {
+    return NextResponse.json({ error: "Currency must be a 3-letter code such as USD." }, { status: 400 });
+  }
+  if (
+    replyToEmail !== undefined &&
+    replyToEmail !== null &&
+    String(replyToEmail).trim() !== "" &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(replyToEmail).trim())
+  ) {
+    return NextResponse.json({ error: "Reply-to email is not a valid email address." }, { status: 400 });
+  }
 
   let sanitizedLogoUrl = logoUrl;
   if (logoUrl === "" || logoUrl === null) {
@@ -81,8 +99,8 @@ export async function PATCH(request: Request) {
   const updatedAccount = await prisma.account.update({
     where: { id: session.accountId },
     data: {
-      name: name ?? undefined,
-      currency: currency ?? undefined,
+      name: name !== undefined ? name.trim() : undefined,
+      currency: currency !== undefined ? currency.trim().toUpperCase() : undefined,
       logoUrl: sanitizedLogoUrl !== undefined ? sanitizedLogoUrl : undefined,
       replyToEmail: replyToEmail !== undefined ? (replyToEmail?.trim() || null) : undefined,
       emailSettings: emailSettings !== undefined ? (typeof emailSettings === "string" ? emailSettings : JSON.stringify(emailSettings)) : undefined,

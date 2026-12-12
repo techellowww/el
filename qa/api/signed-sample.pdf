@@ -1,0 +1,66 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 382 >>
+stream
+BT /F2 16 Tf 56 763.49 Td (Acme Digital Agency Global) Tj ET
+BT /F2 14 Tf 56 737.89 Td (Automated E-Commerce Overhaul 2026) Tj ET
+BT /F1 10 Tf 56 721.89 Td (Prepared for Bright Bakery \(Bright Bakery Co.\)) Tj ET
+BT /F1 9 Tf 56 707.29 Td (Version 1) Tj ET
+BT /F1 10.5 Tf 56 678.59 Td (Scope) Tj ET
+BT /F1 10.5 Tf 56 663.89 Td (Full-stack Shopify to Headless Next.js migration) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 1122 >>
+stream
+BT /F2 15 Tf 56 764.89 Td (Signature Audit Record) Tj ET
+BT /F1 10.5 Tf 56 736.19 Td (Document: Automated E-Commerce Overhaul 2026) Tj ET
+BT /F1 10.5 Tf 56 721.49 Td (Proposal ID: ddd534c3-af6f-4b12-8355-6c4368b278f7) Tj ET
+BT /F1 10.5 Tf 56 706.79 Td (Signed version: 1 \(8705dd4e-7b8f-4823-9b85-bfc1c7d4dc4f\)) Tj ET
+BT /F1 10.5 Tf 56 692.09 Td (Document hash \(SHA-256\): eb214b250ab6ce7297a00cb26dd106be7747ae48e0e575af58f6a5eb24dc54f3) Tj ET
+BT /F2 10.5 Tf 56 663.39 Td (Signer) Tj ET
+BT /F1 10.5 Tf 56 648.69 Td (Name: Alice Baker) Tj ET
+BT /F1 10.5 Tf 56 633.99 Td (Email: orders@brightbakery.com) Tj ET
+BT /F1 10.5 Tf 56 619.29 Td (Signature: data:image/svg+xml;utf8,<svg>Alice Baker</svg>) Tj ET
+BT /F2 10.5 Tf 56 590.59 Td (Event) Tj ET
+BT /F1 10.5 Tf 56 575.89 Td (Signed at \(UTC\): 2026-11-05 05:35:25 UTC) Tj ET
+BT /F1 10.5 Tf 56 561.19 Td (IP address: 198.51.100.42) Tj ET
+BT /F1 9 Tf 56 530.59 Td (The signer typed their name as an electronic signature on the secure proposal link sent to them. This page) Tj ET
+BT /F1 9 Tf 56 517.99 Td (was generated from the signing record stored by the platform.) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000326 00000 n 
+0000000468 00000 n 
+0000000901 00000 n 
+0000001043 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+2217
+%%EOF

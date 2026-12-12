@@ -9,6 +9,11 @@ import { Lock, Mail, ArrowRight, ShieldCheck, UserCheck, AlertCircle, Timer, Inf
 const SHOW_DEMO_ACCOUNTS =
   process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === 'true';
 
+// The seed password must never reach a production bundle: the build replaces NODE_ENV, so the literal is
+// dropped there. A production deployment that shows demo accounts supplies its own NEXT_PUBLIC_DEMO_PASSWORD.
+const DEMO_PASSWORD =
+  process.env.NODE_ENV !== 'production' ? 'Password@123' : process.env.NEXT_PUBLIC_DEMO_PASSWORD || '';
+
 export default function LoginPage() {
   const router = useRouter();
   const { setUser } = useAuthStore();
@@ -70,7 +75,7 @@ export default function LoginPage() {
 
   const handleQuickLogin = (demoEmail: string) => {
     setEmail(demoEmail);
-    setPassword('Password@123');
+    setPassword(DEMO_PASSWORD);
     setError(null);
   };
 
@@ -223,9 +228,11 @@ export default function LoginPage() {
                 </span>
               </button>
             </div>
+            {DEMO_PASSWORD && (
             <p className="mt-3 helper-text text-text-secondary text-center">
-              Default password for all demo accounts: <code className="text-text-primary font-mono font-medium">Password@123</code>
+              Default password for all demo accounts: <code className="text-text-primary font-mono font-medium">{DEMO_PASSWORD}</code>
             </p>
+          )}
           </div>
           )}
         </div>

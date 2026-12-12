@@ -9,11 +9,12 @@ export function formatDurationHours(totalSeconds: number): string {
   return `${h}h ${m}m`;
 }
 
-export async function getCustomReport(opts: { startDate: Date; endDate: Date }) {
-  const { startDate, endDate } = opts;
+export async function getCustomReport(opts: { accountId: string; startDate: Date; endDate: Date }) {
+  const { accountId, startDate, endDate } = opts;
 
   const entries = await prisma.timeEntry.findMany({
     where: {
+      accountId, // one company only
       startedAt: { gte: startDate, lte: endDate },
       isRunning: false,
     },

@@ -9,6 +9,7 @@ export async function GET(req: NextRequest) {
     if (user instanceof NextResponse) return user;
 
     const logs = await prisma.emailDeliveryLog.findMany({
+      where: { accountId: user.accountId }, // this company's emails only
       orderBy: { createdAt: 'desc' },
       take: 200,
     });

@@ -214,14 +214,15 @@ export default function DashboardPage() {
 
   const isAdmin = user?.role === "ADMIN";
 
-  // Calculate today's tracked seconds from entries
+  // Calculate today's tracked seconds from entries. The time list holds the whole team for an Admin, but this
+  // figure sits next to the personal timer and the 24h-per-person limit, so it counts the signed-in person only.
   const baseTodayEntriesSeconds = useMemo(() => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     return recentEntries
-      .filter((e) => new Date(e.startedAt) >= todayStart)
+      .filter((e) => new Date(e.startedAt) >= todayStart && (!user?.id || !e.userId || e.userId === user.id))
       .reduce((sum, e) => sum + (e.durationSeconds || 0), 0);
-  }, [recentEntries]);
+  }, [recentEntries, user?.id]);
 
 
   return (

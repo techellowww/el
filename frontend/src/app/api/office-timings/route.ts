@@ -47,6 +47,18 @@ export async function PUT(request: Request) {
     if (!workingDays) {
       return NextResponse.json({ error: 'At least one day of the week must be a working day.' }, { status: 400 });
     }
+    // Saved values feed every timer and cutoff calculation: an invalid time or timezone would break them
+    const isClock = (t: unknown) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+    if ((openingTime && !isClock(openingTime)) || (closingTime && !isClock(closingTime))) {
+      return NextResponse.json({ error: 'Opening and closing times must be in HH:MM (24-hour) format.' }, { status: 400 });
+    }
+    if (timezone) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: String(timezone) });
+      } catch {
+        return NextResponse.json({ error: `Unknown timezone: ${String(timezone).slice(0, 60)}` }, { status: 400 });
+      }
+    }
 
     const serializedDayTimings = dayTimings
       ? typeof dayTimings === 'string'

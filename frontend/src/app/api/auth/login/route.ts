@@ -4,9 +4,29 @@ import { verifyPassword, generateToken, setAuthCookie } from '@/lib/auth/request
 import { logAuditEvent } from '@/services/audit';
 import { getSessionUser } from '@/lib/auth';
 import { runningTimerHolder, timerRunningMessage } from '@/services/browserSession';
+import bcrypt from 'bcryptjs';
 
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
+// Failed attempts for emails that have no account. The audit log needs an account, so these are kept in
+// memory; without them an unknown email would never lock, which tells an attacker which emails exist.
+const unknownEmailFailures = new Map<string, number[]>();
+function unknownFailureCount(email: string): number {
+  const since = Date.now() - LOGIN_WINDOW_MS;
+  const recent = (unknownEmailFailures.get(email) || []).filter((t) => t >= since);
+  if (recent.length) unknownEmailFailures.set(email, recent);
+  else unknownEmailFailures.delete(email);
+  return recent.length;
+}
+function recordUnknownFailure(email: string) {
+  if (unknownEmailFailures.size > 10000) unknownEmailFailures.clear(); // bound memory under a flood
+  unknownEmailFailures.set(email, [...(unknownEmailFailures.get(email) || []), Date.now()]);
+}
+
+// Checked when the email is unknown so the response takes as long as a real password check
+let dummyHash: Promise<string> | null = null;
+const getDummyHash = () => (dummyHash ??= bcrypt.hash(`unused-${Math.random()}`, 10));
 
 export async function POST(request: Request) {
   try {
@@ -38,7 +58,7 @@ export async function POST(request: Request) {
     const recentFailures = await prisma.auditLog.count({
       where: { action: 'LOGIN_FAILED', entityType: 'LoginAttempt', entityId: normalizedEmail, createdAt: { gte: windowStart } },
     });
-    if (recentFailures >= LOGIN_MAX_FAILURES) {
+    if (recentFailures + unknownFailureCount(normalizedEmail) >= LOGIN_MAX_FAILURES) {
       return NextResponse.json(
         { error: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.' },
         { status: 429 }
@@ -68,8 +88,13 @@ export async function POST(request: Request) {
       }
     }
 
+    if (candidates.length === 0) {
+      await verifyPassword(password, await getDummyHash());
+      recordUnknownFailure(normalizedEmail);
+    }
+
     if (!user) {
-      // Record the failure against each account that owns this email (no row when the email is unknown)
+      // Record the failure against each account that owns this email (unknown emails are counted in memory above)
       for (const candidate of candidates) {
         await prisma.auditLog.create({
           data: {

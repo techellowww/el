@@ -1,0 +1,70 @@
+// Proposal lifecycle in the UI: draft -> edit -> preview -> send -> client link -> sign.
+if (!/el_app_qa/.test(process.env.DATABASE_URL || "")) { console.error("refusing: not the QA database"); process.exit(1); }
+const { chromium } = require("D:/el/frontend/node_modules/playwright");
+const { T, call } = require("../api/api.js");
+const B = "http://localhost:3100", TAG = "QA PROP " + Date.now().toString().slice(-5);
+const res = []; const ok = (id, n, pass, x = "") => { res.push(pass); console.log((pass ? "PASS" : "FAIL") + " [" + id + "] " + n + (x ? " -> " + x : "")); };
+(async () => {
+  const b = await chromium.launch({ channel: "chrome" });
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
+  await ctx.addCookies([{ name: "ch_session", value: T.admin, url: B }]);
+  const pg = await ctx.newPage(); const errs = [];
+  pg.on("dialog", (d) => d.accept()); pg.on("pageerror", (e) => errs.push(e.message));
+  await pg.goto(B + "/proposals"); await pg.waitForTimeout(3000);
+  await pg.getByRole("button", { name: /New AI Proposal/ }).click(); await pg.waitForTimeout(600);
+  let m = pg.locator(".modal-backdrop, div.fixed.inset-0.z-50").last();
+  await m.getByRole("button", { name: /Manual Editor/ }).click(); await pg.waitForTimeout(300);
+  await m.locator("select").first().selectOption({ label: "Bright Bakery (Bright Bakery Co.)" }).catch(async () => m.locator("select").first().selectOption({ index: 1 }));
+  await m.getByPlaceholder(/Website Redesign & E-Commerce/).fill(TAG);
+  await m.locator("textarea").last().fill("<h2>Scope</h2><p>First draft wording.</p>");
+  await m.locator("input[type=checkbox]").last().check();
+  await m.getByRole("button", { name: /Save Draft Proposal/ }).click(); await pg.waitForTimeout(2500);
+  const row = () => pg.locator("tbody tr", { hasText: TAG }).first();
+  ok("R1", "Draft saved and listed", (await row().count()) === 1);
+  ok("R2", "Draft row has Edit and Preview", (await row().getByTitle("Edit draft proposal").count()) === 1 && (await row().getByTitle("Preview what the client sees").count()) === 1);
+
+  await row().getByTitle("Edit draft proposal").click(); await pg.waitForTimeout(1500);
+  m = pg.getByRole("dialog", { name: "Edit proposal" });
+  ok("R3", "Edit form loads the current title and content", (await m.locator("input").first().inputValue()) === TAG && /First draft wording/.test(await m.locator("textarea").inputValue()));
+  await m.locator("input").first().fill(TAG + " v2");
+  await m.locator("textarea").fill("<h2>Scope</h2><p>Updated wording after review.</p>");
+  await m.getByRole("button", { name: /Save changes/ }).click(); await pg.waitForTimeout(2500);
+  ok("R4", "Edited title shows in the list", (await pg.locator("tbody tr", { hasText: TAG + " v2" }).count()) === 1);
+  const [popup] = await Promise.all([pg.waitForEvent("popup"), row().getByTitle("Preview what the client sees").click()]);
+  await popup.waitForTimeout(2500);
+  ok("R5", "Preview of the draft shows the edited content", /Updated wording after review/.test(await popup.locator("body").innerText()));
+  await popup.close();
+  await row().getByTitle("Edit draft proposal").click(); await pg.waitForTimeout(1200);
+  m = pg.getByRole("dialog", { name: "Edit proposal" });
+  await m.locator("input").first().fill("   ");
+  await m.getByRole("button", { name: /Save changes/ }).click(); await pg.waitForTimeout(800);
+  ok("R6", "Empty title is refused in the edit form", /Title is required/.test(await m.innerText()));
+  await m.getByRole("button", { name: "Cancel" }).click();
+
+  await row().getByRole("button", { name: /Send/ }).click(); await pg.waitForTimeout(3000);
+  ok("R7", "Send locks the proposal (status SENT, no Edit button)", /SENT/.test(await row().innerText()) && (await row().getByTitle("Edit draft proposal").count()) === 0, (await row().innerText()).replace(/\s+/g, " ").slice(0, 100));
+  const id = (await call("admin", "GET", "/api/proposals")).b.proposals.find((x) => x.title === TAG + " v2").id;
+  const link = await call("admin", "POST", `/api/proposals/${id}/link`);
+  const url = link.b.url || link.b.link || link.b.publicUrl;
+  ok("R8", "A client link can be created", !!url, JSON.stringify(link.b).slice(0, 80));
+  const pub = await (await b.newContext()).newPage(); pub.on("pageerror", (e) => errs.push("public " + e.message));
+  await pub.goto(url.startsWith("http") ? url : B + url); await pub.waitForTimeout(3000);
+  ok("R9", "Client opens the proposal without signing in", /Updated wording after review/.test(await pub.locator("body").innerText()));
+  const inputs = pub.locator("form input");
+  await pub.locator("input[type=text]").last().fill("Bakery Owner").catch(() => {});
+  const sig = pub.locator("form input").filter({ hasNot: pub.locator("[type=checkbox]") });
+  const all = await pub.locator("form input").evaluateAll((els) => els.map((e) => e.type + ":" + (e.placeholder || e.name)));
+  // signature field is the one bound to signatureData (3rd text-like input)
+  const textInputs = pub.locator("form input:not([type=checkbox])");
+  const n = await textInputs.count();
+  await textInputs.nth(n - 1).fill("Bakery Owner");
+  await pub.locator("form input[type=checkbox]").check();
+  await pub.getByRole("button", { name: /Sign|Accept|Execute/ }).last().click(); await pub.waitForTimeout(3000);
+  const signedText = await pub.locator("body").innerText();
+  ok("R10", "Client signs the proposal", /signed|executed|accepted/i.test(signedText), "inputs: " + all.join(","));
+  await pg.reload(); await pg.waitForTimeout(2500);
+  ok("R11", "Admin list shows SIGNED with the signed PDF", /SIGNED/.test(await row().innerText()) && (await row().getByText("Signed PDF").count()) === 1);
+  ok("R12", "No page errors", errs.length === 0, errs.slice(0, 3).join(" | "));
+  console.log("\nPROPOSAL " + res.filter(Boolean).length + "/" + res.length + " passed");
+  await b.close();
+})().catch((x) => { console.error("CRASH", x); process.exit(1); });
