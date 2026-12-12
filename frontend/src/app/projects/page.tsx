@@ -756,7 +756,7 @@ export default function ProjectsPage() {
                           className="text-xs text-primary hover:text-primary-hover font-semibold flex items-center gap-1 hover:underline cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>Add Sub Task</span>
+                          <span>Add Task</span>
                         </button>
                       )}
                     </div>
@@ -1410,7 +1410,7 @@ export default function ProjectsPage() {
                 </div>
                 <div>
                   <h3 className="card-title text-text-primary">
-                    {subProjectToEdit ? "Edit Sub Task" : "Add Sub Task"}
+                    {subProjectToEdit ? "Edit Sub Task" : "Add Task"}
                   </h3>
                   <p className="helper-text text-text-secondary truncate max-w-[260px]">
                     Project: <strong className="text-text-primary">{targetParentProject.name}</strong>

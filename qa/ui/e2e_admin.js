@@ -44,7 +44,7 @@ const go = async (p) => { await pg.goto(B + p); await pg.waitForLoadState("netwo
   });
   const card = () => pg.locator("div.rounded-card", { has: pg.locator("h3", { hasText: TAG + " Project" }) }).first();
   await step("A3", "Add a sub task", async () => {
-    await card().getByRole("button", { name: /Add Sub Task/ }).click(); await pg.waitForTimeout(500);
+    await card().getByRole("button", { name: /Add Task/ }).click(); await pg.waitForTimeout(500);
     const m = modal();
     await m.getByPlaceholder(/Frontend UI Redesign/).fill(TAG + " Task");
     await m.locator("button[type=submit]").click(); await pg.waitForTimeout(2000);
