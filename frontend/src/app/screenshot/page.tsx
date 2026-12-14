@@ -59,6 +59,57 @@ interface ScreenshotRecord {
 
 const getTodayDateString = () => formatLocalDate(new Date());
 
+/**
+ * A screenshot that shows a pulsing placeholder until its image has loaded, so a slow image never leaves the
+ * previous picture on screen. Give it a `key` per screenshot so the placeholder comes back for each new one.
+ */
+function ScreenshotImage({ src, alt, className, placeholderClassName }: { src: string; alt: string; className: string; placeholderClassName: string }) {
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  return (
+    <>
+      {status !== 'loaded' && (
+        <div className={`${placeholderClassName} ${status === 'loading' ? 'animate-pulse' : ''} flex items-center justify-center`} aria-hidden="true">
+          {status === 'error' && <span className="text-[10px] text-slate-400">No image</span>}
+        </div>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        onLoad={() => setStatus('loaded')}
+        onError={() => setStatus('error')}
+        className={`${className} ${status === 'loaded' ? '' : 'hidden'}`}
+      />
+    </>
+  );
+}
+
+/** Rows shown in the table while a page of screenshots is loading. */
+function ScreenshotSkeletonRows({ rows, isAdmin }: { rows: number; isAdmin: boolean }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => (
+        <tr key={`skeleton-${i}`} aria-hidden="true" data-testid="screenshot-skeleton-row">
+          {isAdmin && (
+            <td className="py-3 px-3"><div className="w-4 h-4 mx-auto rounded bg-slate-200 animate-pulse" /></td>
+          )}
+          <td className="py-2.5 px-4"><div className="w-14 h-9 rounded-lg bg-slate-200 animate-pulse" /></td>
+          <td className="py-3 px-4">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-slate-200 animate-pulse" />
+              <div className="space-y-1.5"><div className="w-24 h-3 rounded bg-slate-200 animate-pulse" /><div className="w-12 h-2 rounded bg-slate-100 animate-pulse" /></div>
+            </div>
+          </td>
+          <td className="py-3 px-4"><div className="w-20 h-3 rounded bg-slate-200 animate-pulse" /></td>
+          <td className="py-3 px-4"><div className="w-16 h-3 rounded bg-slate-200 animate-pulse" /></td>
+          <td className="py-3 px-4"><div className="w-32 h-3 rounded bg-slate-200 animate-pulse" /></td>
+          <td className="py-3 px-4"><div className="w-8 h-8 ml-auto rounded-lg bg-slate-200 animate-pulse" /></td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export default function ScreenshotModulePage() {
   const { user } = useAuthStore();
   const activeTimer = useTimerStore((s) => s.activeTimer);
@@ -1288,13 +1339,12 @@ export default function ScreenshotModulePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border table-cell-text">
-              {isLoading && screenshots.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center helper-text text-text-secondary">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-primary" />
-                    <span>Loading screenshot records...</span>
-                  </td>
-                </tr>
+              {isLoading ? (
+                // Never leave the previous page's screenshots on screen while the next page loads
+                <ScreenshotSkeletonRows
+                  isAdmin={isAdmin}
+                  rows={totalCount > 0 ? Math.max(1, Math.min(pager.pageSize, totalCount - (pager.page - 1) * pager.pageSize)) : 3}
+                />
               ) : screenshots.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center helper-text text-text-secondary">
@@ -1333,11 +1383,12 @@ export default function ScreenshotModulePage() {
                           onClick={() => setPreviewScreenshot(item)}
                           className="relative group w-14 h-9 rounded-lg overflow-hidden border border-border bg-slate-100 flex items-center justify-center cursor-pointer shadow-xs"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <ScreenshotImage
+                            key={item.id}
                             src={item.imageUrl}
                             alt="Activity frame"
                             className="w-full h-full object-cover group-hover:scale-110 transition duration-200"
+                            placeholderClassName="absolute inset-0 bg-slate-200"
                           />
                           <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
                             <ZoomIn className="w-3.5 h-3.5 text-white" />
@@ -1566,19 +1617,27 @@ export default function ScreenshotModulePage() {
                 <div className="w-8 h-8 rounded-lg bg-primary-subtle text-primary border border-blue-200 flex items-center justify-center">
                   <Camera className="w-4 h-4" />
                 </div>
-                <div>
-                  <h3 className="card-title text-text-primary flex items-center gap-2">
-                    <span>{previewScreenshot.user.name}</span>
-                    {previewScreenshot.user.employeeId && (
-                      <span className="helper-text font-mono text-text-secondary">
-                        ({previewScreenshot.user.employeeId})
-                      </span>
-                    )}
-                  </h3>
-                  <p className="helper-text text-text-secondary font-mono">
-                    Captured at {new Date(previewScreenshot.capturedAt).toLocaleString()}
-                  </p>
-                </div>
+                {isLoading ? (
+                  // The details belong to the screenshot that is still loading, so none are shown yet
+                  <div className="space-y-2" aria-label="Loading screenshot details">
+                    <div className="w-40 h-4 rounded bg-slate-200 animate-pulse" />
+                    <div className="w-56 h-3 rounded bg-slate-100 animate-pulse" />
+                  </div>
+                ) : (
+                  <div>
+                    <h3 className="card-title text-text-primary flex items-center gap-2">
+                      <span>{previewScreenshot.user.name}</span>
+                      {previewScreenshot.user.employeeId && (
+                        <span className="helper-text font-mono text-text-secondary">
+                          ({previewScreenshot.user.employeeId})
+                        </span>
+                      )}
+                    </h3>
+                    <p className="helper-text text-text-secondary font-mono">
+                      Captured at {new Date(previewScreenshot.capturedAt).toLocaleString()}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1617,12 +1676,18 @@ export default function ScreenshotModulePage() {
             {/* High-res Image Container */}
             <div className="relative flex-1 min-h-0 flex">
               <div className="flex-1 overflow-auto rounded-xl bg-slate-950 border border-border flex items-center justify-center p-2 min-h-[200px] sm:min-h-[300px]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewScreenshot.imageUrl}
-                  alt="Captured screenshot preview"
-                  className="max-w-full max-h-[60vh] object-contain rounded-lg"
-                />
+                {isLoading ? (
+                  // Moving to a screenshot on another page: the old one is not shown while the page loads
+                  <div className="w-full h-[40vh] sm:h-[55vh] max-h-[60vh] rounded-lg bg-slate-800 animate-pulse" data-testid="screenshot-viewer-skeleton" aria-label="Loading screenshot" />
+                ) : (
+                  <ScreenshotImage
+                    key={previewScreenshot.id}
+                    src={previewScreenshot.imageUrl}
+                    alt="Captured screenshot preview"
+                    className="max-w-full max-h-[60vh] object-contain rounded-lg"
+                    placeholderClassName="w-full h-[40vh] sm:h-[55vh] max-h-[60vh] rounded-lg bg-slate-800"
+                  />
+                )}
               </div>
               {([
                 [-1, 'Previous screenshot', canShowPrevious, 'left-2 sm:left-3', ChevronLeft],
@@ -1648,14 +1713,14 @@ export default function ScreenshotModulePage() {
             {/* Metadata Footer */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary pt-2 shrink-0">
               <div>
-                {previewScreenshot.timeEntry?.project && (
+                {!isLoading && previewScreenshot.timeEntry?.project && (
                   <span>
                     Project: <strong className="text-text-primary">{previewScreenshot.timeEntry.project.name}</strong>
                   </span>
                 )}
               </div>
 
-              {previewIndex >= 0 && (
+              {!isLoading && previewIndex >= 0 && (
                 <span className="font-mono font-semibold text-text-primary" aria-live="polite">
                   {previewPosition} of {totalCount}
                 </span>

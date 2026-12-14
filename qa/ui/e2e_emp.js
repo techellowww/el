@@ -14,7 +14,7 @@ const step = async (id, name, fn) => {
 const modal = () => pg.locator(".modal-backdrop, div.fixed.inset-0.z-50").last();
 const go = async (p) => { await pg.evaluate((h) => { const a = document.querySelector(`a[href='${h}']`); if (a) { a.click(); return true; } return false; }, p).then(async (clicked) => { if (!clicked) await pg.goto(B + p); }).catch(async () => pg.goto(B + p)); await pg.waitForTimeout(2500); };
 (async () => {
-  // Setup through the API as admin: a project with a sub task for Alex
+  // Setup through the API as admin: a project with a task for Alex
   const cl = await call("admin", "POST", "/api/clients", { name: TAG + " Client", email: "qa-emp-" + Date.now() + "@clienthub.local", assignedUserIds: ["user-employee-alpha"] });
   const clientId = (cl.b.client || cl.b).id, portalUrl = cl.b.portalUrl;
   const pr = await call("admin", "POST", "/api/projects", { clientId, name: TAG + " Project" });
@@ -36,12 +36,12 @@ const go = async (p) => { await pg.evaluate((h) => { const a = document.querySel
     const bad = ["Clients", "Invoices", "Proposals", "Settings", "Employees", "Mail", "Screenshot"].filter((w) => new RegExp("\\b" + w + "\\b").test(nav));
     return bad.length ? "!admin pages visible: " + bad.join(",") : true;
   });
-  await step("E2", "New project and its sub task appear in the timer list", async () => {
+  await step("E2", "New project and its task appear in the timer list", async () => {
     await pg.reload(); await pg.waitForTimeout(3000);
     const opts = await pg.locator("select").first().locator("option").allInnerTexts();
     return opts.some((o) => o.includes(TAG + " Project")) && opts.some((o) => o.includes(TAG + " Task")) ? true : "!options: " + opts.join(" | ").slice(0, 200);
   });
-  await step("E3", "Start the timer on the sub task", async () => {
+  await step("E3", "Start the timer on the task", async () => {
     const sel = pg.locator("select").first();
     const val = await sel.locator("option", { hasText: TAG + " Task" }).first().getAttribute("value");
     await sel.selectOption(val);
@@ -55,7 +55,7 @@ const go = async (p) => { await pg.evaluate((h) => { const a = document.querySel
     const t = await pg.locator("body").innerText();
     return /Stop|Tracking|\d{2}:\d{2}:\d{2}/.test(t) && (await call("emp", "GET", "/api/time")).b.activeTimer ? true : "!timer lost";
   });
-  await step("E5", "Stop the timer: time saved on the sub task", async () => {
+  await step("E5", "Stop the timer: time saved on the task", async () => {
     await go("/dashboard"); await pg.waitForTimeout(3000);
     await pg.getByRole("button", { name: /Stop/ }).first().click(); await pg.waitForTimeout(1500);
     const confirm = pg.getByRole("button", { name: /Stop|Confirm|Yes/ }).last(); if (await confirm.isVisible().catch(() => false)) await confirm.click().catch(() => {});
@@ -64,7 +64,7 @@ const go = async (p) => { await pg.evaluate((h) => { const a = document.querySel
     const e = (r.b.entries || [])[0];
     return e && !e.isRunning && e.subProjectId ? true : "!entry: " + JSON.stringify(e || {}).slice(0, 120);
   });
-  await step("E6", "Add time manually on the sub task", async () => {
+  await step("E6", "Add time manually on the task", async () => {
     await go("/time-sheet");
     await pg.getByRole("button", { name: /Add time manually/ }).click(); await pg.waitForTimeout(500);
     const form = pg.locator("form", { has: pg.getByRole("button", { name: /Add time entry/ }) });
@@ -88,7 +88,7 @@ const go = async (p) => { await pg.evaluate((h) => { const a = document.querySel
     await f2.getByRole("button", { name: /Add time entry/ }).click(); await pg.waitForTimeout(2000);
     return /overlap/i.test(await pg.locator("body").innerText()) ? true : "!no overlap message";
   });
-  await step("E8", "Time Sheet shows time by project and sub task", async () => {
+  await step("E8", "Time Sheet shows time by project and task", async () => {
     await pg.getByRole("button", { name: "All Time" }).click().catch(() => {}); await pg.waitForTimeout(2000);
     const t = await pg.locator("body").innerText();
     return t.includes(TAG + " Project") && t.includes(TAG + " Task");

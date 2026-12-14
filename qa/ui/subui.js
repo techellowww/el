@@ -30,7 +30,7 @@ const B = "http://localhost:3100";
       await pg.getByTestId("subproject-name-input").waitFor({ state: "hidden", timeout: 15000 }).catch(() => {}); await pg.waitForTimeout(800);
       const still = await inp.isVisible().catch(() => false);
       const shown = await pg.getByText(name).count();
-      console.log((!still && shown > 0 ? "PASS" : "FAIL") + ` [SUB-${vp.width}-${i}] Add a sub task from the Projects page (modal closes, task listed)`);
+      console.log((!still && shown > 0 ? "PASS" : "FAIL") + ` [SUB-${vp.width}-${i}] Add a task from the Projects page (modal closes, task listed)`);
       if (still) { await pg.screenshot({ path: __dirname + "/../results/sub-" + vp.width + "-" + i + ".png" }); await pg.keyboard.press("Escape"); }
     }
     console.log(log.join("\n"));

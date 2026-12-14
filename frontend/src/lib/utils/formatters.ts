@@ -10,7 +10,7 @@ export interface StageBadge {
 
 /**
  * Returns consistent badge color styling, display label, and progress step (1-4) for a delivery stage.
- * Used across Dashboard, Projects, Sub Tasks, and Client Portal.
+ * Used across Dashboard, Projects, Tasks, and Client Portal.
  */
 export function getStageBadge(stage: string): StageBadge {
   switch (stage) {
@@ -47,7 +47,7 @@ export function formatDuration(totalSeconds: number): string {
   return hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
 }
 
-/** Entries saved before sub tasks had their own field carry the task name in the text as "[Task name]". */
+/** Entries saved before tasks had their own field carry the task name in the text as "[Task name]". */
 export function entryNotes(entry: { description?: string | null; subProject?: { name: string } | null }): string {
   const text = entry.description || "";
   return entry.subProject ? text.replace(`[${entry.subProject.name}]`, "").replace(/ {2,}/g, " ").trim() : text;

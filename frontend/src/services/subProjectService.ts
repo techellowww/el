@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 
-// Sub tasks go through the Prisma client, never raw SQL with a fixed schema name, so they work
+// Tasks go through the Prisma client, never raw SQL with a fixed schema name, so they work
 // whatever schema DATABASE_URL points at (a hosted database often uses "public" instead of "clienthub").
 
 export interface SubProject {
@@ -15,7 +15,7 @@ export interface SubProject {
   updatedAt: string;
 }
 
-/** API shape of a sub task row. */
+/** API shape of a task row. */
 function toSubProject(sp: any): SubProject {
   return {
     id: sp.id,
@@ -31,7 +31,7 @@ function toSubProject(sp: any): SubProject {
 }
 
 /**
- * Retrieves all sub tasks (SubProject rows) belonging to a specific project.
+ * Retrieves all tasks (SubProject rows) belonging to a specific project.
  */
 export async function getSubProjectsByProject(projectId: string): Promise<SubProject[]> {
   try {
@@ -47,7 +47,7 @@ export async function getSubProjectsByProject(projectId: string): Promise<SubPro
 }
 
 /**
- * Creates a new sub task within a project.
+ * Creates a new task within a project.
  */
 export async function createSubProject(data: {
   projectId: string;
@@ -71,7 +71,7 @@ export async function createSubProject(data: {
 }
 
 /**
- * Updates an existing sub task.
+ * Updates an existing task.
  */
 export async function updateSubProject(
   id: string,
@@ -101,7 +101,7 @@ export async function updateSubProject(
 }
 
 /**
- * Deletes a sub task. Its time entries stay on the project, with the task name kept in their description.
+ * Deletes a task. Its time entries stay on the project, with the task name kept in their description.
  */
 export async function deleteSubProject(id: string, accountId: string): Promise<boolean> {
   const task = await prisma.subProject.findFirst({ where: { id, accountId }, select: { name: true } });

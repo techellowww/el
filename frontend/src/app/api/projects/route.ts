@@ -68,7 +68,7 @@ export async function GET(request?: Request) {
         orderBy: { createdAt: "desc" },
       })
       .catch(() => []),
-    // Finished time per project and sub task. Employees see their own time only, same as the Time Sheet.
+    // Finished time per project and task. Employees see their own time only, same as the Time Sheet.
     prisma.timeEntry.groupBy({
       by: ["projectId", "subProjectId"],
       where: {

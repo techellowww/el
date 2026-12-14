@@ -1,6 +1,6 @@
 /**
  * <option>s for a "which project?" <select>, shared by every timer / time-entry form.
- * A project with sub tasks becomes an <optgroup>: the project in general plus one option per sub task,
+ * A project with tasks becomes an <optgroup>: the project in general plus one option per task,
  * whose value is "projectId::subTaskId". Read the choice back with splitProjectChoice().
  */
 export function ProjectOptions({ projects }: { projects: any[] }) {
@@ -32,7 +32,7 @@ export function ProjectOptions({ projects }: { projects: any[] }) {
   );
 }
 
-/** Turns a ProjectOptions value into the project and (optional) sub task to save. */
+/** Turns a ProjectOptions value into the project and (optional) task to save. */
 export function splitProjectChoice(value: string): { projectId: string; subProjectId?: string } {
   const [projectId, subProjectId] = value.split("::");
   return { projectId, subProjectId };

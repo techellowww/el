@@ -57,7 +57,7 @@ export async function POST(
     const { name, description, stage, budgetHours } = body;
 
     if (!name || !name.trim()) {
-      return NextResponse.json({ error: 'Sub task name is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Task name is required' }, { status: 400 });
     }
 
     const created = await createSubProject({
@@ -87,9 +87,9 @@ export async function POST(
 
     return NextResponse.json({ subProject: created }, { status: 201 });
   } catch (err: any) {
-    console.error('Error creating sub task:', err);
+    console.error('Error creating task:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to create sub task' },
+      { error: err?.message || 'Failed to create task' },
       { status: 500 }
     );
   }

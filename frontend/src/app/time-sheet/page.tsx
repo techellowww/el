@@ -733,7 +733,7 @@ export default function TimeSheetPage() {
                   <tr className="border-b border-border bg-slate-50 text-text-secondary table-header-text uppercase font-semibold text-xs">
                     {isAdmin && <th className="py-3 px-4">Team Member</th>}
                     <th className="py-3 px-4">Date & Time</th>
-                    <th className="py-3 px-4">Project &amp; Sub Task</th>
+                    <th className="py-3 px-4">Project &amp; Task</th>
                     <th className="py-3 px-4">Client</th>
                     <th className="py-3 px-4">Description</th>
                     <th className="py-3 px-4 text-right">Duration</th>

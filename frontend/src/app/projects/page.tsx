@@ -79,7 +79,7 @@ export default function ProjectsPage() {
   const [postingUpdate, setPostingUpdate] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
 
-  // Sub Task States
+  // Task States
   const [subProjectModalOpen, setSubProjectModalOpen] = useState(false);
   const [subProjectToEdit, setSubProjectToEdit] = useState<any | null>(null);
   const [targetParentProject, setTargetParentProject] = useState<any | null>(null);
@@ -422,7 +422,7 @@ export default function ProjectsPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setSubProjectError(data.error || "Failed to save sub task");
+        setSubProjectError(data.error || "Failed to save task");
         setIsSavingSubProject(false);
         return;
       }
@@ -431,7 +431,7 @@ export default function ProjectsPage() {
       invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
-      setSubProjectError(err.message || "Network error saving sub task");
+      setSubProjectError(err.message || "Network error saving task");
     } finally {
       setIsSavingSubProject(false);
     }
@@ -448,7 +448,7 @@ export default function ProjectsPage() {
 
       if (!res.ok) {
         const data = await res.json();
-        alert(data.error || "Failed to delete sub task");
+        alert(data.error || "Failed to delete task");
         setIsDeletingSubProject(false);
         return;
       }
@@ -457,7 +457,7 @@ export default function ProjectsPage() {
       invalidateApiCache();
       fetchProjectsAndClients(true);
     } catch (err: any) {
-      alert(err.message || "Failed to delete sub task");
+      alert(err.message || "Failed to delete task");
     } finally {
       setIsDeletingSubProject(false);
     }
@@ -553,7 +553,7 @@ export default function ProjectsPage() {
       <ListFilters
         search={searchQuery}
         onSearch={setSearchQuery}
-        placeholder="Search by project, sub task or client..."
+        placeholder="Search by project, task or client..."
         selects={[
           ...(isAdmin
             ? [
@@ -734,13 +734,13 @@ export default function ProjectsPage() {
                     )}
                   </div>
 
-                  {/* Sub Tasks Section */}
+                  {/* Tasks Section */}
                   <div className="pt-3 border-t border-border space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <FolderTree className="w-4 h-4 text-primary" />
                         <span className="label-text uppercase font-semibold text-text-secondary">
-                          Sub Tasks
+                          Tasks
                         </span>
                         <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-text-secondary border border-border font-semibold">
                           {proj.subProjects?.length || 0}
@@ -786,7 +786,7 @@ export default function ProjectsPage() {
                                     </span>
                                     <span
                                       className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-text-secondary whitespace-nowrap"
-                                      title={isAdmin ? "Time tracked by the team on this sub task" : "Your time on this sub task"}
+                                      title={isAdmin ? "Time tracked by the team on this task" : "Your time on this task"}
                                     >
                                       <Clock className="w-3 h-3" />
                                       {formatDuration(sub.trackedSeconds || 0)}
@@ -818,7 +818,7 @@ export default function ProjectsPage() {
                                         <button
                                           type="button"
                                           onClick={() => handleOpenEditSubProject(proj, sub)}
-                                          title="Edit Sub Task"
+                                          title="Edit Task"
                                           className="p-1 rounded text-slate-400 hover:text-primary hover:bg-white transition cursor-pointer"
                                         >
                                           <Pencil className="w-3.5 h-3.5" />
@@ -832,7 +832,7 @@ export default function ProjectsPage() {
                                               projectId: proj.id,
                                             })
                                           }
-                                          title="Delete Sub Task"
+                                          title="Delete Task"
                                           className="p-1 rounded text-slate-400 hover:text-error hover:bg-white transition cursor-pointer"
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -853,7 +853,7 @@ export default function ProjectsPage() {
                         </div>
                         {proj.generalSeconds > 0 && (
                           <p className="px-3 text-[11px] text-text-secondary flex items-center justify-between gap-2">
-                            <span>General (no sub task)</span>
+                            <span>General (no task)</span>
                             <span className="font-mono font-semibold">{formatDuration(proj.generalSeconds)}</span>
                           </p>
                         )}
@@ -861,7 +861,7 @@ export default function ProjectsPage() {
                     ) : (
                       <div className="p-3 rounded-xl bg-slate-50/70 border border-dashed border-border text-center">
                         <span className="helper-text text-text-secondary italic">
-                          No sub tasks created yet.
+                          No tasks created yet.
                         </span>
                       </div>
                     )}
@@ -1391,7 +1391,7 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {/* Create / Edit Sub Task Modal */}
+      {/* Create / Edit Task Modal */}
       {subProjectModalOpen && targetParentProject && (
         <div
           className="modal-backdrop"
@@ -1410,7 +1410,7 @@ export default function ProjectsPage() {
                 </div>
                 <div>
                   <h3 className="card-title text-text-primary">
-                    {subProjectToEdit ? "Edit Sub Task" : "Add Task"}
+                    {subProjectToEdit ? "Edit Task" : "Add Task"}
                   </h3>
                   <p className="helper-text text-text-secondary truncate max-w-[260px]">
                     Project: <strong className="text-text-primary">{targetParentProject.name}</strong>
@@ -1437,7 +1437,7 @@ export default function ProjectsPage() {
 
               <div>
                 <label className="block label-text text-text-primary font-medium mb-1.5">
-                  Sub Task Name *
+                  Task Name *
                 </label>
                 <input
                   type="text"
@@ -1501,7 +1501,7 @@ export default function ProjectsPage() {
                   className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white btn-text shadow-sm transition cursor-pointer disabled:opacity-50"
                 >
                   {isSavingSubProject && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{subProjectToEdit ? "Update Sub Task" : "Create Sub Task"}</span>
+                  <span>{subProjectToEdit ? "Update Task" : "Create Task"}</span>
                 </button>
               </div>
             </form>
@@ -1509,7 +1509,7 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {/* Delete Sub Task Confirmation Modal */}
+      {/* Delete Task Confirmation Modal */}
       {subProjectToDelete && (
         <div
           className="modal-backdrop"
@@ -1526,7 +1526,7 @@ export default function ProjectsPage() {
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="card-title text-text-primary">Delete Sub Task?</h3>
+                <h3 className="card-title text-text-primary">Delete Task?</h3>
                 <p className="helper-text text-text-secondary">
                   Are you sure you want to delete <strong className="text-text-primary">&ldquo;{subProjectToDelete.name}&rdquo;</strong>?
                 </p>
@@ -1551,7 +1551,7 @@ export default function ProjectsPage() {
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white btn-text shadow-sm transition cursor-pointer disabled:opacity-50"
               >
                 {isDeletingSubProject && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Delete Sub Task</span>
+                <span>Delete Task</span>
               </button>
             </div>
           </div>

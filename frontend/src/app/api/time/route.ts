@@ -353,7 +353,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "This project is inactive. Time cannot be tracked on it." }, { status: 400 });
   }
 
-  // Optional sub task: it must belong to the chosen project
+  // Optional task: it must belong to the chosen project
   const subProjectId: string | null = body.subProjectId || null;
   if (subProjectId) {
     const subTask = await prisma.subProject.findFirst({
@@ -361,7 +361,7 @@ export async function POST(request: Request) {
       select: { id: true },
     });
     if (!subTask) {
-      return NextResponse.json({ error: "Sub task not found in this project" }, { status: 404 });
+      return NextResponse.json({ error: "Task not found in this project" }, { status: 404 });
     }
   }
 

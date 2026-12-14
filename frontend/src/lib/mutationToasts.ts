@@ -60,7 +60,7 @@ const RULES: Rule[] = [
     },
   },
 
-  // Projects, sub tasks, status updates
+  // Projects, tasks, status updates
   { pattern: /^projects$/, message: () => "Project created successfully" },
   {
     pattern: /^projects\/[^/]+$/,
@@ -72,8 +72,8 @@ const RULES: Rule[] = [
       return "Project updated successfully";
     },
   },
-  { pattern: /^projects\/[^/]+\/sub-projects$/, message: () => "Sub task created successfully" },
-  { pattern: /^projects\/[^/]+\/sub-projects\/[^/]+$/, message: byMethod("Sub task created successfully", "Sub task updated successfully", "Sub task deleted successfully") },
+  { pattern: /^projects\/[^/]+\/sub-projects$/, message: () => "Task created successfully" },
+  { pattern: /^projects\/[^/]+\/sub-projects\/[^/]+$/, message: byMethod("Task created successfully", "Task updated successfully", "Task deleted successfully") },
   {
     pattern: /^projects\/[^/]+\/updates$/,
     message: ({ body }) => (body?.notifyClient ? "Status update posted and client notified" : "Status update posted"),

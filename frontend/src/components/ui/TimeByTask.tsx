@@ -16,7 +16,7 @@ function addTo(groups: Map<string, TimeGroup>, key: string, name: string, second
 
 const byTime = (groups: Map<string, TimeGroup>) => [...groups.entries()].sort((a, b) => b[1].seconds - a[1].seconds);
 
-/** Time Sheet summary: each project in the filtered entries, with the time spent on every sub task under it. */
+/** Time Sheet summary: each project in the filtered entries, with the time spent on every task under it. */
 export function TimeByTask({ entries }: { entries: any[] }) {
   const projects = new Map<string, TimeGroup>();
   const tasks = new Map<string, Map<string, TimeGroup>>();
@@ -24,7 +24,7 @@ export function TimeByTask({ entries }: { entries: any[] }) {
     const seconds = entry.durationSeconds || 0;
     addTo(projects, entry.projectId, entry.project?.name || "—", seconds);
     if (!tasks.has(entry.projectId)) tasks.set(entry.projectId, new Map());
-    addTo(tasks.get(entry.projectId)!, entry.subProjectId || "general", entry.subProject?.name || "General (no sub task)", seconds);
+    addTo(tasks.get(entry.projectId)!, entry.subProjectId || "general", entry.subProject?.name || "General (no task)", seconds);
   }
   if (projects.size === 0) return null;
 
@@ -32,7 +32,7 @@ export function TimeByTask({ entries }: { entries: any[] }) {
     <div className="space-y-4" data-testid="time-by-task">
       <h2 className="section-heading text-text-primary flex items-center gap-2">
         <ListChecks className="w-5 h-5 text-primary" />
-        <span>Time by Project &amp; Sub Task</span>
+        <span>Time by Project &amp; Task</span>
       </h2>
       <div className="list-scroll">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">

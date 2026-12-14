@@ -236,7 +236,7 @@ export async function DELETE(
         },
       });
 
-      // Remove the projects' sub tasks (a failed raw statement here would abort the whole transaction)
+      // Remove the projects' tasks (a failed raw statement here would abort the whole transaction)
       if (projectIds.length > 0) {
         await tx.subProject.deleteMany({ where: { projectId: { in: projectIds } } });
 

@@ -45,7 +45,7 @@ export interface ActiveTimerData {
   pausedSeconds?: number;
   notes?: string | null;
   description?: string | null;
-  /** Sub task being worked on, if one was chosen */
+  /** Task being worked on, if one was chosen */
   subProject?: { id: string; name: string } | null;
   project: {
     id: string;
@@ -379,7 +379,7 @@ export const useTimerStore = create<TimerState>((set, get) => {
     set({ activeTimer: null, elapsedSeconds: 0, isLoading: false, error: null });
     clearTimerSessionKeys(current?.id);
     stopScreenStream();
-    invalidateApiCache(); // project and sub task totals changed
+    invalidateApiCache(); // project and task totals changed
   };
 
   const fetchServerState = (maxAgeMs = 0) => fetchTimeState(maxAgeMs);
