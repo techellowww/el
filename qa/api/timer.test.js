@@ -10,7 +10,8 @@ async function running() {
 }
 
 (async () => {
-  await call('emp', 'POST', '/api/time', { action: 'STOP' });
+  await call('emp', 'POST', '/api/time', { action: 'STOP', deviceId: 'qa-device-1' });
+  await p.timeEntry.updateMany({ where: { userId: EMP, isRunning: true }, data: { isRunning: false, stoppedAt: new Date() } });
 
   // GET state
   let r = await call('emp', 'GET', '/api/time');
@@ -67,11 +68,18 @@ async function running() {
   const a2 = r.b.activeTimer?.activeSeconds;
   check('T9', 'Paused timer does not accumulate time', a1 !== undefined && a1 === a2, { a1, a2 });
 
-  // Paused timer stays alive with heartbeat from any tab
+  // A paused timer is kept alive only by tabs on the device that started it
   await p.timeEntry.update({ where: { id: timerId }, data: { lastActivityAt: new Date(Date.now() - 60000) } });
-  r = await call('emp', 'POST', '/api/time', { action: 'HEARTBEAT', streamActive: false });
+  r = await call('emp', 'POST', '/api/time', { action: 'HEARTBEAT', streamActive: false, deviceId: 'qa-device-2' });
   row = await p.timeEntry.findUnique({ where: { id: timerId } });
-  check('T10', 'HEARTBEAT keeps a paused timer alive (tab open, waiting for re-share)', Date.now() - row.lastActivityAt.getTime() < 5000, { last: row.lastActivityAt });
+  check('T10a', 'HEARTBEAT from another device does not keep a paused timer alive', Date.now() - row.lastActivityAt.getTime() > 50000, { last: row.lastActivityAt });
+  r = await call('emp', 'POST', '/api/time', { action: 'HEARTBEAT', streamActive: false, deviceId: 'qa-device-1' });
+  row = await p.timeEntry.findUnique({ where: { id: timerId } });
+  check('T10', 'HEARTBEAT from its own device keeps a paused timer alive (tab open, waiting for re-share)', Date.now() - row.lastActivityAt.getTime() < 5000, { last: row.lastActivityAt });
+
+  r = await call('emp', 'POST', '/api/time', { action: 'RESUME', screenShared: true, deviceId: 'qa-device-2' });
+  row = await p.timeEntry.findUnique({ where: { id: timerId } });
+  check('T10b', 'RESUME from another device is refused and does not take the timer over', r.s === 403 && r.b.otherDevice && row.pausedAt && row.deviceId === 'qa-device-1', { s: r.s, pausedAt: row.pausedAt, deviceId: row.deviceId });
 
   // Resume rules
   r = await call('emp', 'POST', '/api/time', { action: 'RESUME' });
@@ -83,9 +91,23 @@ async function running() {
   const pausedFor = Math.floor((Date.now() - pauseSentAt) / 1000);
   check('T12', 'RESUME after re-share continues the timer and adds the paused time', r.s === 200 && !row.pausedAt && row.pausedSeconds >= 2 && Math.abs(row.pausedSeconds - pausedFor) <= 1, { s: r.s, pausedSeconds: row.pausedSeconds, pausedFor });
 
+  // Only the device that started the timer can stop or pause it
+  r = await call('emp', 'POST', '/api/time', { action: 'STOP', deviceId: 'qa-device-2' });
+  row = await p.timeEntry.findUnique({ where: { id: timerId } });
+  check('T12a', 'STOP from another device is refused (403) and the timer keeps running', r.s === 403 && r.b.otherDevice && /another device/i.test(r.b.error || '') && row.isRunning && !row.pausedAt, { s: r.s, b: r.b, running: row.isRunning });
+  r = await call('emp', 'POST', '/api/time', { action: 'STOP' });
+  row = await p.timeEntry.findUnique({ where: { id: timerId } });
+  check('T12b', 'STOP with no device is refused for a timer that has one', r.s === 403 && row.isRunning, { s: r.s });
+  r = await call('emp', 'POST', '/api/time', { action: 'STOP', deviceId: 'qa-device-2', description: '[Auto-stopped: 15 minutes of inactivity]' });
+  row = await p.timeEntry.findUnique({ where: { id: timerId } });
+  check('T12c', 'Inactivity auto-stop from another device is refused', r.s === 403 && row.isRunning, { s: r.s });
+  r = await call('emp', 'POST', '/api/time', { action: 'PAUSE', reason: 'QA', deviceId: 'qa-device-2' });
+  row = await p.timeEntry.findUnique({ where: { id: timerId } });
+  check('T12d', 'PAUSE from another device is refused and the timer keeps counting', r.s === 403 && !row.pausedAt, { s: r.s, pausedAt: row.pausedAt });
+
   // Stop: duration excludes paused time
   await sleep(1500);
-  r = await call('emp', 'POST', '/api/time', { action: 'STOP' });
+  r = await call('emp', 'POST', '/api/time', { action: 'STOP', deviceId: 'qa-device-1' });
   row = await p.timeEntry.findUnique({ where: { id: timerId } });
   const wall = Math.round((row.stoppedAt - row.startedAt) / 1000);
   check('T13', 'STOP finalizes with paused time excluded', r.s === 200 && !row.isRunning && row.durationSeconds === wall - row.pausedSeconds, { duration: row.durationSeconds, wall, paused: row.pausedSeconds });

@@ -91,6 +91,25 @@ async function loadUserState(session: { userId: string; accountId: string }) {
   });
 }
 
+/**
+ * A running timer belongs to the device (browser) that started it: only that device may stop, pause or
+ * resume it. Other signed-in devices of the same user just see it. Old entries without a device are open to any.
+ * If the owning device disappears, the server ends the session itself once its heartbeats stop.
+ */
+function isOtherDevice(running: { deviceId?: string | null }, deviceId: unknown): boolean {
+  return Boolean(running.deviceId) && running.deviceId !== deviceId;
+}
+
+const OTHER_DEVICE_ERROR =
+  "This timer was started on another device. It can only be stopped from that device.";
+
+function otherDeviceResponse(running: any) {
+  return NextResponse.json(
+    { error: OTHER_DEVICE_ERROR, otherDevice: true, activeTimer: serializeTimer(running) },
+    { status: 403 }
+  );
+}
+
 // GET /api/time
 export async function GET(request: Request) {
   const session = await requireSession(request);
@@ -178,13 +197,14 @@ export async function POST(request: Request) {
 
   // ACTION: HEARTBEAT - proves the tracking tab is still alive.
   // A running (un-paused) timer is only kept alive by the tab that holds the screen share (streamActive),
-  // so an observer tab cannot keep an abandoned session counting. A paused timer is kept alive by any open tab.
+  // so an observer tab cannot keep an abandoned session counting. A paused timer is kept alive by any open tab
+  // of the device that owns it; other devices never keep it alive, so a timer whose device is gone ends by itself.
   if (action === "HEARTBEAT") {
     const running = await loadUserState(session);
     if (!running) {
       return NextResponse.json({ ok: true, activeTimerId: null, activeTimer: null, serverNow: new Date().toISOString() });
     }
-    const keepsAlive = Boolean(running.pausedAt) || body.streamActive === true;
+    const keepsAlive = !isOtherDevice(running, deviceId) && (Boolean(running.pausedAt) || body.streamActive === true);
     let updated = running;
     if (keepsAlive) {
       updated = await prisma.timeEntry.update({
@@ -209,6 +229,7 @@ export async function POST(request: Request) {
     if (!running) {
       return NextResponse.json({ entry: null, activeTimer: null, message: "No active running timer" });
     }
+    if (isOtherDevice(running, deviceId)) return otherDeviceResponse(running);
     if (running.pausedAt) {
       return NextResponse.json({ entry: serializeTimer(running), activeTimer: serializeTimer(running) });
     }
@@ -237,6 +258,7 @@ export async function POST(request: Request) {
     if (!running) {
       return NextResponse.json({ error: "No paused timer to resume. It may have been stopped automatically." }, { status: 409 });
     }
+    if (isOtherDevice(running, deviceId)) return otherDeviceResponse(running);
     if (!running.pausedAt) {
       return NextResponse.json({ entry: serializeTimer(running), activeTimer: serializeTimer(running) });
     }
@@ -248,7 +270,6 @@ export async function POST(request: Request) {
         pausedAt: null,
         pausedSeconds: (running.pausedSeconds || 0) + pausedFor,
         lastActivityAt: now,
-        deviceId: deviceId || running.deviceId,
       },
       include: TIMER_INCLUDE,
     });
@@ -264,15 +285,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ entry: null, alreadyStopped: true, message: "No active running timer" });
     }
 
-    // Inactivity auto-cut is only honoured from the device that hosts the tracking session
-    const isAutoInactivityCut = Boolean(description && description.includes("[Auto-stopped: 15 minutes of inactivity"));
-    if (isAutoInactivityCut && running.deviceId && deviceId && deviceId !== running.deviceId) {
-      return NextResponse.json({
-        entry: running,
-        ignored: true,
-        message: "Inactivity auto-cutoff ignored: timer was started on another device.",
-      });
-    }
+    // Only the device that started the timer may stop it (this also covers the inactivity auto-cut)
+    if (isOtherDevice(running, deviceId)) return otherDeviceResponse(running);
 
     const now = new Date();
     let effectiveStopTime = now;

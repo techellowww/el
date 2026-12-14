@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore, useChatStore } from '@/lib/store';
+import { Skeleton, SkeletonMessages } from '@/components/ui/Skeleton';
 import { CHAT_ATTACHMENT_MAX_BYTES, MESSAGE_EDIT_WINDOW_MS, readFileAsDataUrl } from '@/lib/chatLimits';
 import {
   MessageSquare,
@@ -110,6 +111,14 @@ export function ChatDrawer() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  // Which channel the shown messages belong to: until the open channel's history arrives, a skeleton is shown
+  // instead of an empty-channel message or another channel's messages
+  const [historyFor, setHistoryFor] = useState<string | null>(null);
+  const [conversationsLoaded, setConversationsLoaded] = useState(false);
+  const showHistory = useCallback((convId: string, list: MessageItem[]) => {
+    setMessages(list);
+    setHistoryFor(convId);
+  }, []);
   const [inputContent, setInputContent] = useState('');
   const [onlineUsers, setOnlineUsers] = useState<ChatUser[]>([]);
   const [showPresence, setShowPresence] = useState(false);
@@ -168,6 +177,7 @@ export function ChatDrawer() {
       const data = await res.json();
       if (data?.success && Array.isArray(data.conversations)) {
         setConversations(data.conversations);
+        setConversationsLoaded(true);
 
         const counts: Record<string, number> = {};
         data.conversations.forEach((c: any) => {
@@ -210,13 +220,13 @@ export function ChatDrawer() {
       const data = await res.json();
       if (data?.success && Array.isArray(data.messages)) {
         if (activeConvIdRef.current === convId) {
-          setMessages(data.messages);
+          showHistory(convId, data.messages);
         }
       }
     } catch (err) {
       console.warn('[Chat HTTP messages fetch error]:', err);
     }
-  }, [user]);
+  }, [user, showHistory]);
 
   // When drawer opens, fetch latest conversations and messages for active channel, and mark as read
   useEffect(() => {
@@ -367,7 +377,7 @@ export function ChatDrawer() {
         const convId = activeConvIdRef.current;
         socket.emit('join_room', { conversationId: convId }, (res: any) => {
           if (res?.success && Array.isArray(res.messages) && activeConvIdRef.current === convId) {
-            setMessages(res.messages);
+            showHistory(convId, res.messages);
           }
         });
       }
@@ -375,6 +385,7 @@ export function ChatDrawer() {
       socket.emit('get_conversations', (res: any) => {
         if (res?.success && res.conversations) {
           setConversations(res.conversations);
+          setConversationsLoaded(true);
           const initialCounts: Record<string, number> = {};
           res.conversations.forEach((c: any) => {
             if (isOpenRef.current && activeConvIdRef.current === c.id) {
@@ -422,6 +433,7 @@ export function ChatDrawer() {
 
     socket.on('conversations_list', (data: { conversations: ConversationItem[] }) => {
       setConversations(data.conversations || []);
+      setConversationsLoaded(true);
       const initialCounts: Record<string, number> = {};
       data.conversations?.forEach((c: any) => {
         if (isOpenRef.current && activeConvIdRef.current === c.id) {
@@ -442,7 +454,7 @@ export function ChatDrawer() {
 
     socket.on('chat_history', (data: { conversationId: string; messages: MessageItem[] }) => {
       if (data.conversationId === activeConvIdRef.current) {
-        setMessages(data.messages || []);
+        showHistory(data.conversationId, data.messages || []);
       }
     });
 
@@ -545,9 +557,10 @@ export function ChatDrawer() {
     setMessages([]);
 
     if (socketRef.current?.connected) {
-      socketRef.current.emit('join_room', { conversationId: activeConvId }, (res: any) => {
-        if (res?.success && res.messages) {
-          setMessages(res.messages);
+      const joining = activeConvId;
+      socketRef.current.emit('join_room', { conversationId: joining }, (res: any) => {
+        if (res?.success && res.messages && activeConvIdRef.current === joining) {
+          showHistory(joining, res.messages);
         }
       });
     }
@@ -825,6 +838,8 @@ export function ChatDrawer() {
           {/* Channel Selector Pills (hidden in a project's own chat) */}
           {!projectOnly && (
           <div className="p-3 border-b border-border flex items-center gap-2 overflow-x-auto bg-slate-50/70">
+            {!conversationsLoaded && sortedConversations.length === 0 &&
+              [0, 1, 2].map((i) => <Skeleton key={i} className="h-7 w-24 rounded-full shrink-0" />)}
             {sortedConversations.map((conv) => {
               const isActive = conv.id === activeConvId;
               const unread = unreadCounts[conv.id] || 0;
@@ -885,13 +900,16 @@ export function ChatDrawer() {
               </span>
             </div>
             <span className="text-[11px] text-text-secondary shrink-0 font-medium">
-              {messages.length} message{messages.length === 1 ? '' : 's'}
+              {historyFor === activeConvId ? `${messages.length} message${messages.length === 1 ? '' : 's'}` : 'Loading…'}
             </span>
           </div>
 
           {/* Messages Feed */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-app-background">
-            {messages.length === 0 ? (
+            {activeConvId && historyFor !== activeConvId ? (
+              // The open channel's history has not arrived yet: never show 'no messages' or another channel's messages
+              <SkeletonMessages />
+            ) : messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 text-text-secondary">
                 <div className="w-12 h-12 rounded-2xl bg-white border border-border flex items-center justify-center text-slate-400 mb-3 shadow-sm">
                   <MessageSquare className="w-6 h-6" />

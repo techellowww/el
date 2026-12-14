@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { useAuthStore, useChatStore } from "@/lib/store";
 import { formatDuration, getStageBadge, matchesSearch } from "@/lib/utils";
@@ -25,9 +26,14 @@ import {
   FolderTree,
   MessageSquare,
 } from "lucide-react";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 
 // This page is the only one that lists inactive projects (Admins only)
 const PROJECTS_URL = "/api/projects?include=inactive";
+
+// The "+ Add new client" option in the client picker, and where it goes
+const ADD_NEW_CLIENT = "__add_new_client__";
+const ADD_CLIENT_URL = "/clients?new=1&from=projects";
 
 export default function ProjectsPage() {
   const { user } = useAuthStore();
@@ -92,6 +98,9 @@ export default function ProjectsPage() {
   const [isDeletingSubProject, setIsDeletingSubProject] = useState(false);
 
   const isAdmin = user?.role === "ADMIN";
+  const router = useRouter();
+  // Client just created from this form's "Add new client" option, picked once the list loads
+  const preselectClientRef = useRef<string | null>(null);
 
   const resetCreateForm = () => {
     setNewClientId(clients.length > 0 ? clients[0].id : "");
@@ -161,7 +170,10 @@ export default function ProjectsPage() {
           .then((d) => setEmployees(d.employees || []))
           .catch(() => {});
       }
-      if (cData.clients?.length > 0 && !newClientId) {
+      const preselect = preselectClientRef.current;
+      if (preselect && cData.clients?.some((c: any) => c.id === preselect)) {
+        setNewClientId(preselect);
+      } else if (cData.clients?.length > 0 && !newClientId) {
         setNewClientId(cData.clients[0].id);
       }
     } catch (err: any) {
@@ -173,6 +185,13 @@ export default function ProjectsPage() {
   };
 
   useEffect(() => {
+    // Back from Clients after adding a client: reopen New Project with that client chosen
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1" && isAdmin) {
+      preselectClientRef.current = params.get("clientId");
+      setShowCreateModal(true);
+      router.replace("/projects");
+    }
     fetchProjectsAndClients();
   }, []);
 
@@ -590,7 +609,7 @@ export default function ProjectsPage() {
 
       {/* Projects Grid */}
       {loading ? (
-        <div className="p-12 text-center helper-text text-text-secondary">Loading projects...</div>
+        <SkeletonCards count={4} label="Loading projects" />
       ) : projects.length === 0 ? (
         <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm">
           No projects found. {isAdmin ? "Click 'New Project' above to create one." : ""}
@@ -962,6 +981,10 @@ export default function ProjectsPage() {
                   required
                   value={newClientId}
                   onChange={(e) => {
+                    if (e.target.value === ADD_NEW_CLIENT) {
+                      router.push(ADD_CLIENT_URL);
+                      return;
+                    }
                     setNewClientId(e.target.value);
                     setNewTeamIds([]);
                   }}
@@ -973,7 +996,16 @@ export default function ProjectsPage() {
                       {c.name} {c.company ? `(${c.company})` : ""}
                     </option>
                   ))}
+                  <option value={ADD_NEW_CLIENT}>+ Add new client</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={() => router.push(ADD_CLIENT_URL)}
+                  className="mt-1.5 inline-flex items-center gap-1 helper-text text-primary hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Client not listed? Add a new client</span>
+                </button>
               </div>
 
               <div>

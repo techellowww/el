@@ -17,6 +17,7 @@ import { ConfirmModal } from "@/components/ui/MiniModal";
 import { ListFilters } from "@/components/ui/ListFilters";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { matchesSearch } from "@/lib/utils";
+import { SkeletonForm, SkeletonList } from "@/components/ui/Skeleton";
 
 export default function SettingsPage() {
   const { user, setAgencyBranding } = useAuthStore();
@@ -24,6 +25,8 @@ export default function SettingsPage() {
 
   const cachedData = getCachedData<{ account: any; auditLogs: any[] }>("/api/settings");
   const [account, setAccount] = useState<any | null>(() => cachedData?.account || null);
+  // Until the saved settings arrive the form shows skeletons, not empty fields that could be saved by mistake
+  const [settingsLoaded, setSettingsLoaded] = useState(() => Boolean(cachedData?.account));
   const [auditLogs, setAuditLogs] = useState<any[]>(() => cachedData?.auditLogs || []);
 
   // Form states
@@ -77,6 +80,8 @@ export default function SettingsPage() {
       }
     } catch (err) {
       console.error("Failed to load settings:", err);
+    } finally {
+      setSettingsLoaded(true);
     }
   };
 
@@ -227,6 +232,9 @@ export default function SettingsPage() {
           <h2 className="text-base font-bold text-text-primary">Agency Branding & Brand Logo</h2>
         </div>
 
+        {!settingsLoaded ? (
+          <SkeletonForm fields={6} label="Loading settings" />
+        ) : (
         <form onSubmit={handleSaveBranding} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -423,6 +431,7 @@ export default function SettingsPage() {
             </button>
           </div>
         </form>
+        )}
       </div>
 
       {/* 2. Audit Log History (Section 6) */}
@@ -432,7 +441,9 @@ export default function SettingsPage() {
           <h2 className="text-base font-bold text-text-primary">Audit Log (Sends, Signs, Voids, Payments)</h2>
         </div>
 
-        {auditLogs.length === 0 ? (
+        {!settingsLoaded ? (
+          <SkeletonList count={4} label="Loading audit log" />
+        ) : auditLogs.length === 0 ? (
           <p className="text-xs text-text-secondary">No audit logs recorded yet.</p>
         ) : (
           <>

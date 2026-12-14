@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { ManualTimeEntryForm } from "@/components/forms/ManualTimeEntryForm";
 import { useShallow } from "zustand/react/shallow";
-import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours } from "@/lib/store";
+import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours, isTimerOnThisDevice } from "@/lib/store";
 import { entryNotes, formatLocalDate, getInitials } from "@/lib/utils";
 import { TimeByTask } from "@/components/ui/TimeByTask";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Briefcase,
 } from "lucide-react";
+import { SkeletonTable, SkeletonValue } from "@/components/ui/Skeleton";
 
 
 const getPresetDates = (preset: string) => {
@@ -386,7 +387,9 @@ export default function TimeSheetPage() {
             )}
           </div>
 
-          {activeTimer ? (
+          {activeTimer && !isTimerOnThisDevice(activeTimer) ? (
+            <span data-testid="timer-other-device-note" className="self-start 2xl:self-auto shrink-0 px-4 py-3 rounded-xl bg-slate-100 border border-border helper-text text-text-secondary font-medium whitespace-nowrap">Running on another device</span>
+          ) : activeTimer ? (
             <button
               onClick={handleStopTimer}
               className="flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-error hover:bg-red-700 text-white btn-text shadow-sm transition cursor-pointer self-start 2xl:self-auto shrink-0 whitespace-nowrap"
@@ -458,10 +461,10 @@ export default function TimeSheetPage() {
             </div>
           </div>
           <div className="mt-2 font-mono text-2xl font-bold text-text-primary">
-            {formatSecondsToTimer(totalTrackedSeconds)}
+            {loading ? <SkeletonValue className="h-7 w-32" /> : formatSecondsToTimer(totalTrackedSeconds)}
           </div>
           <p className="mt-1 text-xs text-text-secondary">
-            {(totalTrackedSeconds / 3600).toFixed(1)} hrs in selected filter
+            {loading ? " " : `${(totalTrackedSeconds / 3600).toFixed(1)} hrs in selected filter`}
           </p>
         </div>
 
@@ -475,10 +478,10 @@ export default function TimeSheetPage() {
             </div>
           </div>
           <div className="mt-2 text-2xl font-bold text-text-primary">
-            {entries.length}
+            {loading ? <SkeletonValue /> : entries.length}
           </div>
           <p className="mt-1 text-xs text-text-secondary">
-            {entries.length === 1 ? "1 completed session" : `${entries.length} completed sessions`}
+            {loading ? " " : entries.length === 1 ? "1 completed session" : `${entries.length} completed sessions`}
           </p>
         </div>
 
@@ -492,10 +495,10 @@ export default function TimeSheetPage() {
             </div>
           </div>
           <div className="mt-2 text-2xl font-bold text-text-primary">
-            {uniqueProjectsCount}
+            {loading ? <SkeletonValue /> : uniqueProjectsCount}
           </div>
           <p className="mt-1 text-xs text-text-secondary">
-            {uniqueProjectsCount === 1 ? "1 project tracked" : `${uniqueProjectsCount} projects tracked`}
+            {loading ? " " : uniqueProjectsCount === 1 ? "1 project tracked" : `${uniqueProjectsCount} projects tracked`}
           </p>
         </div>
 
@@ -510,10 +513,10 @@ export default function TimeSheetPage() {
               </div>
             </div>
             <div className="mt-2 text-2xl font-bold text-text-primary">
-              {uniqueUsersCount}
+              {loading ? <SkeletonValue /> : uniqueUsersCount}
             </div>
             <p className="mt-1 text-xs text-text-secondary">
-              {uniqueUsersCount === 1 ? "1 team member active" : `${uniqueUsersCount} team members active`}
+              {loading ? " " : uniqueUsersCount === 1 ? "1 team member active" : `${uniqueUsersCount} team members active`}
             </p>
           </div>
         ) : (
@@ -638,7 +641,7 @@ export default function TimeSheetPage() {
               onChange={(e) => setFilterProjectId(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-border rounded-xl text-xs sm:text-sm text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shadow-2xs"
             >
-              <option value="">All Projects ({projects.length})</option>
+              <option value="">All Projects{projects.length ? ` (${projects.length})` : ""}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} {p.client?.name ? `(${p.client.name})` : ""}
@@ -679,7 +682,7 @@ export default function TimeSheetPage() {
         </div>
       </div>
 
-      {!loading && <TimeByTask entries={entries} />}
+      {loading ? <SkeletonTable rows={3} columns={3} label="Loading time by project" /> : <TimeByTask entries={entries} />}
 
       {/* Time Entries Table */}
       <div className="space-y-4">
@@ -688,7 +691,7 @@ export default function TimeSheetPage() {
             <History className="w-5 h-5 text-primary" />
             <span>Time Log History</span>
             <span className="text-xs font-normal text-text-secondary">
-              ({entries.length} {entries.length === 1 ? "entry" : "entries"})
+              {loading ? "" : `(${entries.length} ${entries.length === 1 ? "entry" : "entries"})`}
             </span>
           </h2>
           <span className="text-xs text-text-secondary">
@@ -697,10 +700,7 @@ export default function TimeSheetPage() {
         </div>
 
         {loading ? (
-          <div className="p-12 text-center helper-text text-text-secondary bg-white border border-border rounded-card shadow-xs">
-            <Clock className="w-6 h-6 text-primary mx-auto mb-2 animate-pulse" />
-            <span>Loading time logs...</span>
-          </div>
+          <SkeletonTable rows={6} columns={5} label="Loading time logs" />
         ) : entries.length === 0 ? (
           <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm space-y-3">
             <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">

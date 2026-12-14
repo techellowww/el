@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { closeOnBackdropClick } from '@/lib/modalBackdrop';
+import { SkeletonForm } from "@/components/ui/Skeleton";
 
 /**
  * Change the title and content of a draft proposal before it is sent.
@@ -94,9 +95,7 @@ export function EditProposalModal({
           </button>
         </div>
         {loading ? (
-          <div className="py-10 flex justify-center text-text-secondary">
-            <Loader2 className="w-5 h-5 animate-spin" />
-          </div>
+          <SkeletonForm fields={4} label="Loading proposal" />
         ) : (
           <div className="space-y-4 overflow-y-auto min-h-0">
             <label className="block text-xs text-text-secondary space-y-1">

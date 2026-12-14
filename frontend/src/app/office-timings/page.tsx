@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { dateInTimeZone } from '@/lib/utils';
 import { TimePicker12h, format24hTo12h } from '@/components/ui/TimePicker12h';
+import { SkeletonDayRows } from "@/components/ui/Skeleton";
 
 interface DaySchedule {
   start: string;
@@ -390,7 +391,7 @@ export default function OfficeTimingsPage() {
 
           {/* 7 Days Table / List */}
           {isLoading ? (
-            <div className="p-12 text-center helper-text text-text-secondary">Loading office timings...</div>
+            <SkeletonDayRows />
           ) : (
             <div className="space-y-3">
               {DAYS_META.map((day) => {

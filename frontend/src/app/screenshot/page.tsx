@@ -29,6 +29,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
+import { SkeletonCards } from "@/components/ui/Skeleton";
 
 interface ScreenshotRecord {
   id: string;
@@ -117,6 +118,8 @@ export default function ScreenshotModulePage() {
 
   // 5.1 Enable/Disable (Default false)
   const [enabled, setEnabled] = useState(false);
+  // Until the saved settings arrive the cards show skeletons, not defaults (Disabled, 60 min, 30 days)
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // 5.2 Capture Interval (Default 1 hour / 60 minutes)
   const [intervalMinutes, setIntervalMinutes] = useState(60);
@@ -234,6 +237,8 @@ export default function ScreenshotModulePage() {
       }
     } catch (err) {
       console.error('Failed to load screenshot settings:', err);
+    } finally {
+      setSettingsLoaded(true);
     }
   };
 
@@ -768,7 +773,7 @@ export default function ScreenshotModulePage() {
                   : 'bg-slate-100 text-slate-600 border-border'
               }`}
             >
-              {enabled ? 'Active Capture' : 'Disabled'}
+              {settingsLoaded ? (enabled ? 'Active Capture' : 'Disabled') : 'Loading…'}
             </span>
           </div>
           <p className="helper-text text-text-secondary mt-1">
@@ -845,6 +850,9 @@ export default function ScreenshotModulePage() {
       )}
 
       {/* TOP CONFIGURATION ROW: Capture Status, Capture Interval, Retention, Drive Backup (2x2 Grid) */}
+      {!settingsLoaded ? (
+        <SkeletonCards count={4} className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5" label="Loading screenshot settings" />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
         {/* Screenshot Enable/Disable Card */}
         <div className="rounded-card bg-white border border-border p-4 sm:p-5 shadow-sm flex flex-col justify-between space-y-4">
@@ -1099,6 +1107,7 @@ export default function ScreenshotModulePage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Screenshot Capture Conditions Informational Strip */}
       <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-text-secondary space-y-2">
@@ -1135,7 +1144,7 @@ export default function ScreenshotModulePage() {
             <div className="flex items-center gap-2">
               <h2 className="card-title text-text-primary">Screenshot History</h2>
               <span className="label-text text-text-secondary bg-slate-100 px-2.5 py-0.5 rounded-full border border-border font-mono font-semibold text-xs">
-                {totalCount} total captures
+                {isLoading && totalCount === 0 ? 'Loading…' : `${totalCount} total captures`}
               </span>
             </div>
             <p className="helper-text text-text-secondary mt-0.5">
@@ -1204,7 +1213,7 @@ export default function ScreenshotModulePage() {
               onChange={(e) => setFilterUserId(e.target.value)}
               className="w-full h-9 bg-white border border-border rounded-lg px-2.5 text-xs text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer font-medium"
             >
-              <option value="ALL">All Employees ({employeesList.length})</option>
+              <option value="ALL">All Employees{employeesList.length ? ` (${employeesList.length})` : ""}</option>
               {employeesList.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name} {emp.employeeId ? `(${emp.employeeId})` : ""}
@@ -1240,7 +1249,7 @@ export default function ScreenshotModulePage() {
               onChange={(e) => setFilterProjectId(e.target.value)}
               className="w-full h-9 bg-white border border-border rounded-lg px-2.5 text-xs text-text-primary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary cursor-pointer font-medium truncate"
             >
-              <option value="ALL">All Projects ({projectsList.length})</option>
+              <option value="ALL">All Projects{projectsList.length ? ` (${projectsList.length})` : ""}</option>
               {projectsList.map((proj) => (
                 <option key={proj.id} value={proj.id}>
                   {proj.name}

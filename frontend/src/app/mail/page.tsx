@@ -30,6 +30,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { TimePicker12h } from '@/components/ui/TimePicker12h';
+import { Skeleton, SkeletonForm, SkeletonTableRows } from "@/components/ui/Skeleton";
 
 interface AuditLogItem {
   id: string;
@@ -131,6 +132,8 @@ export default function MailModulePage() {
 
   // Status & notifications
   const [isLoading, setIsLoading] = useState(true);
+  // First load only: until the saved schedule arrives the form shows skeletons, not defaults that could be saved by mistake
+  const [mailLoaded, setMailLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSendingNow, setIsSendingNow] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -155,6 +158,7 @@ export default function MailModulePage() {
     setIsLoading(true);
     await Promise.all([loadSettings(forceRefresh), loadAuditLogs(forceRefresh), loadFailedAlerts(forceRefresh)]);
     setIsLoading(false);
+    setMailLoaded(true);
   };
 
   const loadFailedAlerts = async (forceRefresh = false) => {
@@ -647,6 +651,7 @@ export default function MailModulePage() {
                 </div>
               </div>
 
+              {!mailLoaded ? <Skeleton className="h-6 w-11 rounded-full" /> : (
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
@@ -659,8 +664,12 @@ export default function MailModulePage() {
                 />
                 <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
+              )}
             </div>
 
+            {!mailLoaded ? (
+              <div className="pt-5 flex-1"><SkeletonForm fields={5} label="Loading report email settings" /></div>
+            ) : (
             <form onSubmit={handleSaveSettings} className="flex-1 flex flex-col justify-between pt-5 space-y-5">
               <div className="space-y-5 flex-1 flex flex-col">
                 {/* Schedule Selection: Daily, Weekly, Monthly */}
@@ -913,6 +922,7 @@ export default function MailModulePage() {
                 </div>
               )}
             </form>
+            )}
           </div>
         </div>
 
@@ -1159,7 +1169,7 @@ export default function MailModulePage() {
                   <h3 className="section-heading text-text-primary flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>SMTP Configuration</span>
                     <span className="text-[10px] font-semibold text-text-secondary px-1.5 py-0.5 rounded bg-slate-100 border border-border font-mono">
-                      {smtpHost}:{smtpPort}
+                      {mailLoaded ? `${smtpHost}:${smtpPort}` : <Skeleton className="inline-block align-middle h-2.5 w-24" />}
                     </span>
                   </h3>
                   <p className="helper-text text-text-secondary">
@@ -1173,7 +1183,12 @@ export default function MailModulePage() {
               </div>
             </button>
 
-            {showSmtpConfig && (
+            {showSmtpConfig && !mailLoaded && (
+              <div className="mt-4 pt-4 border-t border-border">
+                <SkeletonForm fields={5} label="Loading SMTP settings" />
+              </div>
+            )}
+            {showSmtpConfig && mailLoaded && (
               <div className="mt-4 pt-4 border-t border-border space-y-4 animate-in fade-in duration-200">
                 {/* Provider Quick Presets */}
                 {isAdmin && (
@@ -1423,13 +1438,8 @@ export default function MailModulePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs font-medium">
-              {isAuditLoading && auditLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-text-secondary">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-primary" />
-                    <span>Loading mail audit logs...</span>
-                  </td>
-                </tr>
+              {(isAuditLoading || !mailLoaded) && auditLogs.length === 0 ? (
+                <SkeletonTableRows rows={5} columns={6} label="Loading mail audit list" />
               ) : auditLogs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-text-secondary">

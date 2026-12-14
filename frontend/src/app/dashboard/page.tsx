@@ -3,11 +3,12 @@
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useShallow } from "zustand/react/shallow";
-import { useAuthStore, useTimerStore, useChatStore, formatSecondsToTimer, checkIsAfterOfficeHours, fetchTimeState } from "@/lib/store";
+import { useAuthStore, useTimerStore, useChatStore, formatSecondsToTimer, checkIsAfterOfficeHours, fetchTimeState, isTimerOnThisDevice } from "@/lib/store";
 import { getStageBadge, newestFirst } from "@/lib/utils";
 import { invoiceDueInfo } from "@/lib/invoiceDue";
 import { cachedFetch, getCachedData } from "@/lib/apiCache";
 import { ProjectOptions, splitProjectChoice } from "@/components/forms/ProjectOptions";
+import { Skeleton, SkeletonList, SkeletonValue } from "@/components/ui/Skeleton";
 import {
   FolderKanban,
   Users,
@@ -59,6 +60,8 @@ export default function DashboardPage() {
   const [isRetryingAlerts, setIsRetryingAlerts] = useState<boolean>(false);
   const [isDismissingAlerts, setIsDismissingAlerts] = useState<boolean>(false);
   const [loading, setLoading] = useState(() => !cachedProjects);
+  // Time, invoices and proposals are not cached: until the first load finishes they show skeletons, not zero or "none"
+  const [detailsLoaded, setDetailsLoaded] = useState(false);
 
   // Quick timer start states
   const [quickProjectId, setQuickProjectId] = useState<string>(() => cachedProjects?.[0]?.id || "");
@@ -105,6 +108,7 @@ export default function DashboardPage() {
         console.error("Dashboard data load error:", err);
       } finally {
         setLoading(false);
+        setDetailsLoaded(true);
       }
     }
 
@@ -196,6 +200,9 @@ export default function DashboardPage() {
       setIsStartingTimer(false);
     }
   };
+
+  // A timer started on another device can only be stopped there
+  const canStopTimer = isTimerOnThisDevice(activeTimer);
 
   const handleStopQuickTimer = async () => {
     setIsStartingTimer(true);
@@ -291,7 +298,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="font-mono text-2xl sm:text-[28px] font-bold text-text-primary tracking-tight">
-              <DashboardLiveTimerDigit fallbackBaseSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} />
+              {activeTimer || detailsLoaded ? <DashboardLiveTimerDigit fallbackBaseSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} /> : <Skeleton className="inline-block align-middle h-8 w-36" />}
             </div>
 
             {activeTimer ? (
@@ -325,6 +332,7 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {canStopTimer ? (
                   <button
                     type="button"
                     id="dashboard-stop-timer-btn"
@@ -336,6 +344,9 @@ export default function DashboardPage() {
                     <Square className="w-3.5 h-3.5 fill-white" />
                     <span>Stop Timer</span>
                   </button>
+                  ) : (
+                    <span data-testid="timer-other-device-note" className="flex-1 py-2 px-3 rounded-lg bg-slate-100 border border-border text-text-secondary text-xs font-medium text-center">Running on another device</span>
+                  )}
                   <Link
                     href="/time-sheet"
                     className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-text-secondary hover:text-text-primary border border-border text-xs font-medium transition whitespace-nowrap"
@@ -411,7 +422,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between text-[11px] text-text-secondary pt-1 border-t border-border/60">
               <span>Today&apos;s logged time:</span>
               <span className="font-mono font-semibold text-text-primary">
-                <DashboardTodayLoggedTime baseEntriesSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} />
+                {detailsLoaded ? <DashboardTodayLoggedTime baseEntriesSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} /> : <Skeleton className="inline-block align-middle h-4 w-16" />}
               </span>
             </div>
           </div>
@@ -477,7 +488,7 @@ export default function DashboardPage() {
             <Users className="w-4 h-4 text-primary" />
           </div>
           <div className="text-2xl font-bold text-text-primary">
-            {loading ? "…" : clients.length}
+            {loading ? <SkeletonValue /> : clients.length}
           </div>
           <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>Agency roster</span>
@@ -497,7 +508,7 @@ export default function DashboardPage() {
             <FolderKanban className="w-4 h-4 text-primary" />
           </div>
           <div className="text-2xl font-bold text-text-primary">
-            {loading ? "…" : projects.length}
+            {loading ? <SkeletonValue /> : projects.length}
           </div>
           <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>Pipelines</span>
@@ -516,7 +527,7 @@ export default function DashboardPage() {
             <Clock className="w-4 h-4 text-success" />
           </div>
           <div className="text-2xl font-bold text-text-primary font-mono">
-            <DashboardTodayLoggedTime baseEntriesSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} />
+            {detailsLoaded ? <DashboardTodayLoggedTime baseEntriesSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} /> : <Skeleton className="inline-block align-middle h-4 w-16" />}
           </div>
           <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
             <span>Max 24h/day</span>
@@ -536,7 +547,7 @@ export default function DashboardPage() {
               <Building className="w-4 h-4 text-amber-600" />
             </div>
             <div className="text-2xl font-bold text-amber-600">
-              {unpaidInvoices.length}
+              {detailsLoaded ? unpaidInvoices.length : <SkeletonValue />}
             </div>
             <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
               {(() => {
@@ -564,7 +575,7 @@ export default function DashboardPage() {
               <Sparkles className="w-4 h-4 text-blue-600" />
             </div>
             <div className="text-2xl font-bold text-blue-600">
-              {pendingProposals.length}
+              {detailsLoaded ? pendingProposals.length : <SkeletonValue />}
             </div>
             <p className="text-[11px] text-text-secondary flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-1.5 border-t border-border [&>*]:whitespace-nowrap">
               <span>Proposals sent</span>
@@ -651,13 +662,15 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
                 <Building className="w-4 h-4 text-amber-600" />
-                <span>Unpaid Invoices ({unpaidInvoices.length})</span>
+                <span>Unpaid Invoices{detailsLoaded ? ` (${unpaidInvoices.length})` : ""}</span>
               </h2>
               <Link href="/invoices" className="text-xs text-primary font-semibold hover:underline">
                 View all &rarr;
               </Link>
             </div>
-            {unpaidInvoices.length === 0 ? (
+            {!detailsLoaded ? (
+              <SkeletonList count={2} label="Loading unpaid invoices" />
+            ) : unpaidInvoices.length === 0 ? (
               <p className="text-xs text-text-secondary">All invoices are paid in full!</p>
             ) : (
               <div className={`space-y-2 ${unpaidInvoices.length > 3 ? "max-h-[220px] overflow-y-auto pr-1 overscroll-contain" : ""}`}>
@@ -691,13 +704,15 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-text-primary flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-blue-600" />
-                <span>Proposals Waiting for Reply ({pendingProposals.length})</span>
+                <span>Proposals Waiting for Reply{detailsLoaded ? ` (${pendingProposals.length})` : ""}</span>
               </h2>
               <Link href="/proposals" className="text-xs text-primary font-semibold hover:underline">
                 View all &rarr;
               </Link>
             </div>
-            {pendingProposals.length === 0 ? (
+            {!detailsLoaded ? (
+              <SkeletonList count={2} label="Loading proposals" />
+            ) : pendingProposals.length === 0 ? (
               <p className="text-xs text-text-secondary">No proposals currently awaiting client signature.</p>
             ) : (
               <div className={`space-y-2 ${pendingProposals.length > 3 ? "max-h-[220px] overflow-y-auto pr-1 overscroll-contain" : ""}`}>
@@ -737,9 +752,7 @@ export default function DashboardPage() {
           </div>
 
           {loading ? (
-            <div className="p-8 flex items-center justify-center text-center helper-text text-text-secondary bg-slate-50/50 border border-border rounded-card">
-              Loading pipeline...
-            </div>
+            <SkeletonList count={3} label="Loading projects" />
           ) : projects.length === 0 ? (
             <div className="p-8 flex items-center justify-center text-center bg-slate-50/50 border border-border rounded-card body-text text-text-secondary">
               No active projects found.
@@ -788,7 +801,9 @@ export default function DashboardPage() {
                         <span className="text-[11px] text-text-secondary">No staging environment</span>
                       )}
 
-                      {isThisProjectActive ? (
+                      {isThisProjectActive && !canStopTimer ? (
+                        <span data-testid="timer-other-device-note" className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 border border-border text-text-secondary text-xs font-medium">Running on another device</span>
+                      ) : isThisProjectActive ? (
                         <button
                           type="button"
                           onClick={handleStopQuickTimer}
@@ -845,9 +860,7 @@ export default function DashboardPage() {
           </div>
 
           {loading ? (
-            <div className="p-8 flex items-center justify-center text-center helper-text text-text-secondary bg-slate-50/50 border border-border rounded-card">
-              Loading clients...
-            </div>
+            <SkeletonList count={3} label="Loading clients" />
           ) : clients.length === 0 ? (
             <div className="p-8 flex items-center justify-center text-center bg-slate-50/50 border border-border rounded-card body-text text-text-secondary">
               No clients yet.

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/MiniModal";
 import { invoiceDueInfo } from "@/lib/invoiceDue";
+import { SkeletonTable, SkeletonValue } from "@/components/ui/Skeleton";
 
 interface InvoiceItem {
   description: string;
@@ -455,7 +456,7 @@ export default function InvoicesPage() {
         <div className="col-span-2 sm:col-span-1 p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">Total Invoiced</span>
           <div className="text-lg sm:text-2xl font-bold text-text-primary mt-1 font-mono">
-            ${(totalInvoicedCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+            {loading ? <SkeletonValue className="h-7 w-28" /> : <>${(totalInvoicedCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}</>}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">Sent to clients (drafts and void excluded)</span>
         </div>
@@ -463,7 +464,7 @@ export default function InvoicesPage() {
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-green-600">Total Collected</span>
           <div className="text-lg sm:text-2xl font-bold text-green-600 mt-1 font-mono">
-            ${(totalPaidCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+            {loading ? <SkeletonValue className="h-7 w-28" /> : <>${(totalPaidCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}</>}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">Paid in full</span>
         </div>
@@ -471,7 +472,7 @@ export default function InvoicesPage() {
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-amber-600">Pending & Unpaid</span>
           <div className="text-lg sm:text-2xl font-bold text-amber-600 mt-1 font-mono">
-            ${(totalUnpaidCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+            {loading ? <SkeletonValue className="h-7 w-28" /> : <>${(totalUnpaidCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}</>}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">Awaiting client payment</span>
         </div>
@@ -550,10 +551,7 @@ export default function InvoicesPage() {
 
       {/* Invoices List */}
       {loading ? (
-        <div className="p-12 text-center bg-white rounded-card border border-border">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
-          <p className="text-sm text-text-secondary mt-2">Loading agency invoices...</p>
-        </div>
+        <SkeletonTable rows={6} columns={6} label="Loading invoices" />
       ) : filteredInvoices.length === 0 ? (
         <div className="p-12 text-center bg-white rounded-card border border-border text-text-secondary">
           <FileText className="w-10 h-10 mx-auto text-slate-400 mb-2" />

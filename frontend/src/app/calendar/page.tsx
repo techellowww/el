@@ -24,6 +24,7 @@ import {
   AlertCircle,
   FolderKanban,
 } from "lucide-react";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 export default function CalendarPage() {
   const { user } = useAuthStore();
@@ -364,10 +365,7 @@ export default function CalendarPage() {
 
       {/* Events Agenda & Schedule List */}
       {loading ? (
-        <div className="p-12 text-center bg-white rounded-card border border-border">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
-          <p className="text-sm text-text-secondary mt-2">Loading calendar events...</p>
-        </div>
+        <SkeletonList count={5} label="Loading calendar events" />
       ) : (
         <div className="space-y-4">
           {/* Upcoming = not finished yet, soonest first. Past events are listed separately, most recent first. */}

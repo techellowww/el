@@ -48,6 +48,9 @@ const stopAll = () => p.timeEntry.updateMany({ where: { userId: { in: users.map(
   check('G16', 'Same person cannot start a second timer on browser 2', r.s === 400 && /already have a running timer/i.test(r.b.error || ''), r.b);
   r = await api(browser2, 'GET', '/api/time');
   check('G17', 'Browser 2 sees the timer running on browser 1', !!(r.b.activeTimer && r.b.activeTimer.deviceId === 'pc-1'));
+  r = await api(browser2, 'POST', '/api/time', { action: 'STOP', deviceId: 'pc-2' });
+  const stillRunning = await p.timeEntry.count({ where: { isRunning: true, userId: ALEX.id } });
+  check('G17b', 'Browser 2 cannot stop the timer running on browser 1', r.s === 403 && stillRunning === 1, { s: r.s, stillRunning });
   const a2 = await login(ADMIN.email);
   r = await api(a2.token, 'POST', '/api/time', { action: 'START', projectId: adminProj, screenShared: true, deviceId: 'pc-3' });
   check('G18', 'Admin and employee timers run at the same time on different browsers', r.s === 200 && (await p.timeEntry.count({ where: { isRunning: true, userId: { in: [ADMIN.id, ALEX.id] } } })) === 2, { s: r.s });
@@ -63,7 +66,8 @@ const stopAll = () => p.timeEntry.updateMany({ where: { userId: { in: users.map(
   check('G22', "Employee cannot sign in on top of the admin's running timer", r.s === 409 && !r.token, { s: r.s });
   r = await login(ADMIN.email, PASS, a2.token);
   check('G23', 'Admin can sign in again as themselves', r.s === 200, { s: r.s });
-  await api(browser1, 'POST', '/api/time', { action: 'STOP' });
+  r = await api(browser1, 'POST', '/api/time', { action: 'STOP', deviceId: 'pc-1' });
+  check('G23b', 'Browser 1, where the timer started, can stop it', r.s === 200 && (await p.timeEntry.count({ where: { isRunning: true, userId: ALEX.id } })) === 0, { s: r.s });
   r = await login(E1.email, PASS, browser1);
   check('G24', 'After the timer stops, the next person can sign in', r.s === 200 && !!r.token, { s: r.s });
   await stopAll();

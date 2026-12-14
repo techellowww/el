@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useRef, useCallb
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuthStore, useTimerStore, invalidateTimeState } from '@/lib/store';
+import { useAuthStore, useTimerStore, invalidateTimeState, isTimerOnThisDevice } from '@/lib/store';
 import { INACTIVITY_THRESHOLDS } from '@/constants';
 import { formatSecondsToTimer, getInitials } from '@/lib/utils';
 import { getClientDeviceId } from '@/lib/deviceId';
@@ -38,6 +38,7 @@ import {
   Settings,
   Pencil,
 } from 'lucide-react';
+import { SkeletonAppShell } from "@/components/ui/Skeleton";
 
 
 const ShellContext = createContext<boolean>(false);
@@ -180,7 +181,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const prevTimerIdRef = useRef<string | null>(null);
 
   const isTimerPaused = Boolean(activeTimer?.pausedAt);
-  const isHostDevice = Boolean(activeTimer && (!activeTimer.deviceId || activeTimer.deviceId === getClientDeviceId()));
+  const isHostDevice = isTimerOnThisDevice(activeTimer);
 
   // 10 to 15 min no mouse or keyboard activity - auto-stop active timer
   const [showIdleWarning, setShowIdleWarning] = useState(false);
@@ -938,14 +939,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   }
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-app-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-text-secondary text-sm font-medium">Loading workspace...</p>
-        </div>
-      </div>
-    );
+    return <SkeletonAppShell />;
   }
 
   const pageMeta = getPageMetadata(pathname);
@@ -1141,18 +1135,24 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                     )}
                   </div>
                 )}
-                <button
-                  id="sidebar-stop-timer"
-                  data-testid="sidebar-stop-timer"
-                  onClick={() => {
-                    // Server stop first; the screen share is released only after the stop is confirmed
-                    stopTimer();
-                  }}
-                  disabled={timerBusy}
-                  className="mt-2.5 disabled:opacity-60 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
-                >
-                  <Square className="w-3.5 h-3.5 fill-current" /> Stop Timer
-                </button>
+                {isHostDevice ? (
+                  <button
+                    id="sidebar-stop-timer"
+                    data-testid="sidebar-stop-timer"
+                    onClick={() => {
+                      // Server stop first; the screen share is released only after the stop is confirmed
+                      stopTimer();
+                    }}
+                    disabled={timerBusy}
+                    className="mt-2.5 disabled:opacity-60 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" /> Stop Timer
+                  </button>
+                ) : (
+                  <p data-testid="sidebar-timer-other-device" className="mt-2.5 pt-2 border-t border-slate-700/80 text-[11px] text-slate-400 leading-snug">
+                    Running on another device. Stop it from there.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="p-2.5 rounded-xl bg-navy-surface border border-slate-700/80 text-xs text-slate-400 flex items-center gap-2.5">
@@ -1523,17 +1523,21 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                   <p className="text-xs text-white font-medium truncate mb-2">
                     {activeTimer.project.name}{activeTimer.subProject && ` › ${activeTimer.subProject.name}`}
                   </p>
-                  <button
-                    id="mobile-drawer-stop-timer"
-                    onClick={() => {
-                      stopTimer();
-                      setMobileMenuOpen(false);
-                    }}
-                    disabled={timerBusy}
-                    className="disabled:opacity-60 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
-                  >
-                    <Square className="w-3.5 h-3.5 fill-current" /> Stop Timer
-                  </button>
+                  {isHostDevice ? (
+                    <button
+                      id="mobile-drawer-stop-timer"
+                      onClick={() => {
+                        stopTimer();
+                        setMobileMenuOpen(false);
+                      }}
+                      disabled={timerBusy}
+                      className="disabled:opacity-60 w-full py-1.5 px-3 rounded-lg bg-error hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" /> Stop Timer
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Running on another device. Stop it from there.</p>
+                  )}
                 </div>
               )}
 
@@ -1638,7 +1642,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                   className="mb-6 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 animate-in fade-in"
                 >
                   <span className="font-semibold">Timer running on another device:</span>{' '}
-                  {activeTimer.project.name} is being tracked {isTimerPaused ? '(currently paused) ' : ''}from another computer or browser. Screen sharing is handled there.
+                  {activeTimer.project.name} is being tracked {isTimerPaused ? '(currently paused) ' : ''}from another computer or browser. Screen sharing is handled there, and the timer can only be stopped from that device.
                 </div>
               ) : isTimerPaused ? (
                 <div

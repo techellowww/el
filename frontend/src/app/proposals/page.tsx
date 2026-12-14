@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/MiniModal";
 import { EditProposalModal } from "@/components/forms/EditProposalModal";
+import { SkeletonTable, SkeletonValue } from "@/components/ui/Skeleton";
 
 interface PriceItem {
   name: string;
@@ -415,25 +416,25 @@ export default function ProposalsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">Total Proposals</span>
-          <div className="text-2xl font-bold text-text-primary mt-1">{totalProposals}</div>
+          <div className="text-2xl font-bold text-text-primary mt-1">{loading ? <SkeletonValue /> : totalProposals}</div>
           <span className="text-xs text-text-secondary mt-1 block">Created to date</span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-green-600">Signed & Accepted</span>
-          <div className="text-2xl font-bold text-green-600 mt-1">{signedCount}</div>
+          <div className="text-2xl font-bold text-green-600 mt-1">{loading ? <SkeletonValue /> : signedCount}</div>
           <span className="text-xs text-text-secondary mt-1 block">Executed contracts</span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-blue-600">Awaiting Reply</span>
-          <div className="text-2xl font-bold text-blue-600 mt-1">{sentCount}</div>
+          <div className="text-2xl font-bold text-blue-600 mt-1">{loading ? <SkeletonValue /> : sentCount}</div>
           <span className="text-xs text-text-secondary mt-1 block">Sent to clients</span>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Drafts</span>
-          <div className="text-2xl font-bold text-slate-700 mt-1">{draftCount}</div>
+          <div className="text-2xl font-bold text-slate-700 mt-1">{loading ? <SkeletonValue /> : draftCount}</div>
           <span className="text-xs text-text-secondary mt-1 block">Work in progress</span>
         </div>
       </div>
@@ -496,10 +497,7 @@ export default function ProposalsPage() {
 
       {/* Proposals Table */}
       {loading ? (
-        <div className="p-12 text-center bg-white rounded-card border border-border">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
-          <p className="text-sm text-text-secondary mt-2">Loading agency proposals...</p>
-        </div>
+        <SkeletonTable rows={6} columns={5} label="Loading proposals" />
       ) : proposals.length === 0 ? (
         <div className="p-12 text-center bg-white rounded-card border border-border text-text-secondary">
           <FileText className="w-10 h-10 mx-auto text-slate-400 mb-2" />

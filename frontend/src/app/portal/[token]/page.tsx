@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { getStageBadge } from "@/lib/utils";
 import { CHAT_ATTACHMENT_MAX_BYTES, readFileAsDataUrl } from "@/lib/chatLimits";
+import { SkeletonDocumentPage } from "@/components/ui/Skeleton";
 
 export default function ClientPortalPage({
   params,
@@ -113,14 +114,7 @@ export default function ClientPortalPage({
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-2">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-          <p className="text-sm text-slate-500 font-medium">Opening secure client hub...</p>
-        </div>
-      </div>
-    );
+    return <SkeletonDocumentPage label="Opening your client hub" />;
   }
 
   if (error || !clientData) {

@@ -158,7 +158,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     // 1. Stop the active timer first (server-confirmed, at most a few seconds) so it is not left running
     try {
-      if (useTimerStore.getState().activeTimer) {
+      // A timer started on another device keeps running there
+      if (isTimerOnThisDevice(useTimerStore.getState().activeTimer)) {
         await Promise.race([
           useTimerStore.getState().stopTimer('User signed out'),
           new Promise((resolve) => setTimeout(resolve, 4000)),
@@ -252,6 +253,14 @@ function clearTimerSessionKeys(timerId?: string | null) {
 }
 
 /** Tracked seconds for a timer: paused time (current and past pauses) never counts. */
+/** True when this browser started the timer, so it is the only one allowed to stop, pause or resume it. */
+export function isTimerOnThisDevice(timer: { deviceId?: string | null } | null | undefined): boolean {
+  return Boolean(timer) && (!timer!.deviceId || timer!.deviceId === getClientDeviceId());
+}
+
+export const OTHER_DEVICE_STOP_MESSAGE =
+  'This timer was started on another device. It can only be stopped from that device.';
+
 export function computeTimerElapsedSeconds(timer: ActiveTimerData | null, nowMs: number): number {
   if (!timer) return 0;
   const startMs = new Date(timer.startTime).getTime();
@@ -507,6 +516,10 @@ export const useTimerStore = create<TimerState>((set, get) => {
     stopTimer: async (notes?: string, stoppedAt?: string | Date) => {
       const current = get().activeTimer;
       if (!current) return true;
+      if (!isTimerOnThisDevice(current)) {
+        set({ error: OTHER_DEVICE_STOP_MESSAGE });
+        return false;
+      }
       set({ isLoading: true, error: null });
 
       const deviceId = getClientDeviceId();
@@ -529,11 +542,6 @@ export const useTimerStore = create<TimerState>((set, get) => {
       }
 
       if (res && res.ok && data) {
-        if (data.ignored) {
-          // Inactivity auto-cut from a non-host device: the timer keeps running on its host device
-          set({ isLoading: false, error: null });
-          return false;
-        }
         // Server confirmed the stop: only now tear down the screen share
         markLocallyStopped();
         return true;

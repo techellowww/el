@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { matchesSearch, newestFirst } from "@/lib/utils";
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { useAuthStore, useChatStore } from "@/lib/store";
@@ -27,6 +28,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 
 // This page is the only one that lists inactive clients (Admins only)
 const CLIENTS_URL = "/api/clients?include=inactive";
@@ -80,6 +82,25 @@ export default function ClientsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const isAdmin = user?.role === "ADMIN";
+  const router = useRouter();
+  // Opened from the New Project form's "Add new client" option
+  const [fromProjects, setFromProjects] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1" && isAdmin) {
+      setFromProjects(params.get("from") === "projects");
+      setShowCreateModal(true);
+      router.replace("/clients");
+    }
+  }, []);
+
+  const backToNewProject = (clientId?: string) => {
+    setShowCreateModal(false);
+    resetCreateForm();
+    setFromProjects(false);
+    router.push(clientId ? `/projects?new=1&clientId=${encodeURIComponent(clientId)}` : "/projects?new=1");
+  };
 
   const resetCreateForm = () => {
     setName("");
@@ -372,7 +393,7 @@ export default function ClientsPage() {
 
       {/* Clients List */}
       {loading ? (
-        <div className="p-12 text-center helper-text text-text-secondary">Loading clients...</div>
+        <SkeletonCards count={4} label="Loading clients" />
       ) : displayClients.length === 0 ? (
         <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm">
           {allClients.length > 0 ? "No clients match your search or filter." : "No clients available."}
@@ -591,12 +612,21 @@ export default function ClientsPage() {
                     <span>Test Portal View</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
-                  <button
-                    onClick={() => setShowCreateModal(false)}
-                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover btn-text text-white transition shadow-sm"
-                  >
-                    Done
-                  </button>
+                  {fromProjects && createdResult.client?.id ? (
+                    <button
+                      onClick={() => backToNewProject(createdResult.client.id)}
+                      className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover btn-text text-white transition shadow-sm cursor-pointer"
+                    >
+                      Continue to New Project
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setShowCreateModal(false)}
+                      className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover btn-text text-white transition shadow-sm"
+                    >
+                      Done
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -722,10 +752,10 @@ export default function ClientsPage() {
                 <div className="flex justify-end gap-3 pt-3">
                   <button
                     type="button"
-                    onClick={handleCloseCreateModal}
+                    onClick={fromProjects ? () => backToNewProject() : handleCloseCreateModal}
                     className="btn-ghost btn-text"
                   >
-                    Cancel
+                    {fromProjects ? "Back to New Project" : "Cancel"}
                   </button>
                   <button
                     type="submit"

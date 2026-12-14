@@ -19,6 +19,7 @@ import {
   CalendarCheck,
 } from "lucide-react";
 import { ALL_PROJECTS, ProjectAccess, ProjectAccessPicker, projectAccessLabel } from "@/components/forms/ProjectAccessPicker";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 
 interface Employee {
   id: string;
@@ -406,7 +407,7 @@ export default function EmployeesPage() {
 
       {/* Employees Grid */}
       {loading ? (
-        <div className="p-12 text-center helper-text text-text-secondary">Loading team members...</div>
+        <SkeletonCards count={4} label="Loading team members" />
       ) : filteredEmployees.length === 0 ? (
         <div className="p-12 text-center bg-white border border-border rounded-card body-text text-text-secondary shadow-sm">
           No team members match your search or filter.
