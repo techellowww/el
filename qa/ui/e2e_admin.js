@@ -126,7 +126,7 @@ const go = async (p) => { await pg.goto(B + p); await pg.waitForLoadState("netwo
     await cs.selectOption({ label: await cs.locator("option", { hasText: TAG + " Client" }).first().innerText() });
     await m.getByPlaceholder(/Website Redesign & E-Commerce/).fill(TAG + " Proposal");
     if (await m.getByPlaceholder("Deliverable Name").first().isVisible().catch(() => false)) { await m.getByPlaceholder("Deliverable Name").first().fill("Design"); await m.getByPlaceholder("Price").first().fill("500"); }
-    await m.locator("textarea").last().fill("<h2>Scope</h2><p>Design and build.</p>");
+    await m.getByRole("textbox", { name: "Proposal content" }).fill("Design and build.");
     await m.locator("input[type=checkbox]").last().check();
     await m.getByRole("button", { name: /Save Draft Proposal/ }).click(); await pg.waitForTimeout(2500);
     return (await pg.getByText(TAG + " Proposal").count()) > 0;

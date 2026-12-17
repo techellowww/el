@@ -3,6 +3,9 @@
 import React, { useState } from 'react';
 import { closeOnBackdropClick } from '@/lib/modalBackdrop';
 import { X, Loader2 } from 'lucide-react';
+import { TimePicker12h } from '@/components/ui/TimePicker12h';
+import { todayLocalDate } from '@/lib/utils';
+import { endTimeAfter, keepEndAfterStart, keepStartAhead, startHasPassed, startTimeAfter, type MeetingTimes } from '@/lib/meetingTimes';
 
 function toLocalDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -28,10 +31,19 @@ export function EditEventModal({
   const end = new Date(event.endTime);
   const [title, setTitle] = useState(event.title || '');
   const [description, setDescription] = useState(event.description || '');
-  const [startDate, setStartDate] = useState(toLocalDate(start));
-  const [startTime, setStartTime] = useState(toLocalTime(start));
-  const [endDate, setEndDate] = useState(toLocalDate(end));
-  const [endTime, setEndTime] = useState(toLocalTime(end));
+  const [times, setTimes] = useState<MeetingTimes>({
+    startDate: toLocalDate(start),
+    startTime: toLocalTime(start),
+    endDate: toLocalDate(end),
+    endTime: toLocalTime(end),
+  });
+  const { startDate, startTime, endDate, endTime } = times;
+  // Moving the start past the end moves the end too
+  const change = (part: Partial<MeetingTimes>) => setTimes((prev) => keepEndAfterStart({ ...prev, ...part }));
+  // A meeting cannot be moved to a past date, but one that is already past keeps its date while other details change
+  const today = todayLocalDate();
+  const originalStartDate = toLocalDate(start);
+  const minStartDate = startDate === originalStartDate && originalStartDate < today ? originalStartDate : today;
   const [locationUrl, setLocationUrl] = useState(event.locationUrl || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +59,12 @@ export function EditEventModal({
     }
     if (isNaN(newStart.getTime()) || isNaN(newEnd.getTime()) || newEnd <= newStart) {
       setError('End time must be after the start time.');
+      return;
+    }
+    // A meeting that has already started keeps its start; it just cannot be moved to another past time
+    const startChanged = startDate !== originalStartDate || startTime !== toLocalTime(start);
+    if (startChanged && startHasPassed(newStart)) {
+      setError('This start time has already passed. Choose a later time.');
       return;
     }
     setSaving(true);
@@ -86,7 +104,7 @@ export function EditEventModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" {...closeOnBackdropClick(() => {
       if (!saving) onClose();
     })}>
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-2xl border border-border w-full max-w-lg p-6 space-y-4">
+      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-2xl border border-border w-full max-w-xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-text-primary">Edit meeting</h3>
           <button type="button" onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Close">
@@ -101,23 +119,29 @@ export function EditEventModal({
           <span>Description</span>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={inputClass} />
         </label>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-xs text-text-secondary space-y-1">
             <span>Start date</span>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} required />
+            <input type="date" value={startDate} min={minStartDate} max={endDate || undefined} onChange={(e) => setTimes((prev) => keepEndAfterStart(keepStartAhead({ ...prev, startDate: e.target.value })))} className={inputClass} required />
           </label>
-          <label className="text-xs text-text-secondary space-y-1">
+          <div className="text-xs text-text-secondary space-y-1">
             <span>Start time</span>
-            <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className={inputClass} required />
-          </label>
+            <TimePicker12h value={startTime} onChange={(value) => change({ startTime: value })} after={startTimeAfter(times)} id="edit-start-time" size="sm" />
+          </div>
           <label className="text-xs text-text-secondary space-y-1">
             <span>End date</span>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} required />
+            <input type="date" value={endDate} min={startDate || today} onChange={(e) => change({ endDate: e.target.value })} className={inputClass} required />
           </label>
-          <label className="text-xs text-text-secondary space-y-1">
+          <div className="text-xs text-text-secondary space-y-1">
             <span>End time</span>
-            <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={inputClass} required />
-          </label>
+            <TimePicker12h
+              value={endTime}
+              onChange={(value) => setTimes((prev) => ({ ...prev, endTime: value }))}
+              after={endTimeAfter(times)}
+              id="edit-end-time"
+              size="sm"
+            />
+          </div>
         </div>
         <label className="block text-xs text-text-secondary space-y-1">
           <span>Meeting link</span>

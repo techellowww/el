@@ -202,6 +202,8 @@ export interface PendingTimerStart {
 
 interface TimerState {
   activeTimer: ActiveTimerData | null;
+  /** False until the server has said whether a timer is running. Until then pages must not show "stopped" or Start. */
+  timerLoaded: boolean;
   elapsedSeconds: number;
   serverOffset: number;
   schedule: OfficeScheduleData | null;
@@ -260,6 +262,10 @@ export function isTimerOnThisDevice(timer: { deviceId?: string | null } | null |
 
 export const OTHER_DEVICE_STOP_MESSAGE =
   'This timer was started on another device. It can only be stopped from that device.';
+
+const OTHER_DEVICE_RUNNING_MESSAGE =
+  'Your timer is already running on another device. It can only be stopped from that device.';
+const OTHER_DEVICE_ENDED_NOTICE = 'The timer on your other device has ended.';
 
 export function computeTimerElapsedSeconds(timer: ActiveTimerData | null, nowMs: number): number {
   if (!timer) return 0;
@@ -433,7 +439,14 @@ export const useTimerStore = create<TimerState>((set, get) => {
     if (!ok) {
       // The timer did not start: release the screen share so no orphaned capture keeps running
       stopScreenStream();
-      set({ isLoading: false, error: data?.error || 'Network error starting timer. The timer was not started.' });
+      // This page may be out of date: the timer may have been started on another device meanwhile
+      await get().syncActiveTimer();
+      const running = get().activeTimer;
+      const runningElsewhere = Boolean(running) && !isTimerOnThisDevice(running);
+      set({
+        isLoading: false,
+        error: runningElsewhere ? OTHER_DEVICE_RUNNING_MESSAGE : data?.error || 'Network error starting timer. The timer was not started.',
+      });
       return false;
     }
 
@@ -459,8 +472,11 @@ export const useTimerStore = create<TimerState>((set, get) => {
     return true;
   };
 
+  let firstSyncRetry: ReturnType<typeof setTimeout> | null = null;
+
   return {
     activeTimer: null,
+    timerLoaded: false,
     elapsedSeconds: 0,
     serverOffset: 0,
     schedule: null,
@@ -474,7 +490,16 @@ export const useTimerStore = create<TimerState>((set, get) => {
     syncActiveTimer: async () => {
       // Several callers sync at once when a page opens; they share one request (see fetchTimeState)
       const result = await fetchServerState(2000);
-      if (!result.ok || !result.data) return;
+      if (!result.ok || !result.data) {
+        // The first answer is what the pages are waiting for: ask again soon instead of at the next 30s sync
+        if (!get().timerLoaded && !firstSyncRetry && useAuthStore.getState().user) {
+          firstSyncRetry = setTimeout(() => {
+            firstSyncRetry = null;
+            get().syncActiveTimer();
+          }, 3000);
+        }
+        return;
+      }
       const data = result.data;
       const hadTimer = get().activeTimer;
       applyServerTimer(data.activeTimer || null, {
@@ -482,14 +507,23 @@ export const useTimerStore = create<TimerState>((set, get) => {
         schedule: data.schedule,
         screenshotSetting: data.screenshotSetting || null,
       });
+      if (!get().timerLoaded) set({ timerLoaded: true });
       if (hadTimer && !data.activeTimer) {
-        set({ notice: 'Your timer was stopped by the server (office closing time, connection loss or another device).' });
+        set({
+          notice: isTimerOnThisDevice(hadTimer)
+            ? 'Your timer was stopped by the server (office closing time, connection loss or another device).'
+            : OTHER_DEVICE_ENDED_NOTICE,
+        });
       }
     },
 
     startTimer: async (projectId?: string, notes?: string, isOvertimeOrDuration?: boolean | number, subProjectId?: string) => {
       if (get().activeTimer) {
-        set({ error: 'You already have a running timer. Stop it before starting a new one.' });
+        set({
+          error: isTimerOnThisDevice(get().activeTimer)
+            ? 'You already have a running timer. Stop it before starting a new one.'
+            : OTHER_DEVICE_RUNNING_MESSAGE,
+        });
         return false;
       }
       const setting = get().screenshotSetting;
@@ -643,7 +677,11 @@ export const useTimerStore = create<TimerState>((set, get) => {
         if (!data.activeTimer) {
           if (local) {
             applyServerTimer(null);
-            set({ notice: 'Your timer was stopped because the app lost contact with the server for too long, or it was stopped elsewhere.' });
+            set({
+              notice: isTimerOnThisDevice(local)
+                ? 'Your timer was stopped because the app lost contact with the server for too long, or it was stopped elsewhere.'
+                : OTHER_DEVICE_ENDED_NOTICE,
+            });
           }
           return;
         }

@@ -53,6 +53,22 @@ export function entryNotes(entry: { description?: string | null; subProject?: { 
   return entry.subProject ? text.replace(`[${entry.subProject.name}]`, "").replace(/ {2,}/g, " ").trim() : text;
 }
 
+/** Today in the person's own timezone ("YYYY-MM-DD"), for the min / max of date fields. */
+export function todayLocalDate(): string {
+  return formatLocalDate(new Date());
+}
+
+/**
+ * Keeps a typed date ("YYYY-MM-DD") between min and max; the picker already greys out the rest.
+ * A year that is still being typed (0002, 0020, 0202) is left alone.
+ */
+export function clampDate(value: string, min?: string, max?: string): string {
+  if (!value || value < "1000") return value;
+  if (max && value > max) return max;
+  if (min && value < min) return min;
+  return value;
+}
+
 /**
  * Formats a Date object or ISO string into a local YYYY-MM-DD string for HTML date inputs.
  */

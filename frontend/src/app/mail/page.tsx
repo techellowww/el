@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { ListFilters } from "@/components/ui/ListFilters";
-import { matchesSearch } from "@/lib/utils";
+import { formatLocalDate, matchesSearch, todayLocalDate } from "@/lib/utils";
 import { useAuthStore } from '@/lib/store';
 import { cachedFetch, invalidateApiCache } from '@/lib/apiCache';
+import type { CustomReport } from '@/services/reportEngine';
 import {
   Mail,
   Send,
@@ -56,20 +58,8 @@ interface GeneratedReport {
   outsideHoursSeconds: number;
   outsideHoursFormatted?: string;
   totalEntriesCount: number;
-  employeeBreakdown?: Array<{
-    user: { id: string; name: string; employeeId: string; department?: string | null };
-    totalDuration?: number;
-    regularDuration?: number;
-    outsideHoursDuration?: number;
-    totalHoursFormatted: string;
-    regularHoursFormatted: string;
-    outsideHoursFormatted: string;
-  }>;
-  dailyBreakdown?: Array<{
-    date: string;
-    seconds: number;
-    hoursFormatted: string;
-  }>;
+  employeeBreakdown?: CustomReport['employeeBreakdown'];
+  dailyBreakdown?: CustomReport['dailyBreakdown'];
 }
 
 export default function MailModulePage() {
@@ -120,11 +110,9 @@ export default function MailModulePage() {
   const [manualFromDate, setManualFromDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 7);
-    return d.toISOString().split('T')[0];
+    return formatLocalDate(d);
   });
-  const [manualToDate, setManualToDate] = useState(() => {
-    return new Date().toISOString().split('T')[0];
-  });
+  const [manualToDate, setManualToDate] = useState(() => todayLocalDate());
   const [dateValidationError, setDateValidationError] = useState<string | null>(null);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [isSendingManualReport, setIsSendingManualReport] = useState(false);
@@ -146,6 +134,12 @@ export default function MailModulePage() {
   useEffect(() => {
     loadAll();
   }, []);
+
+  // The preview opens below the settings: bring it into view
+  const previewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (generatedReport) previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [generatedReport]);
 
   const parseEmails = (raw: string): string[] => {
     return raw
@@ -437,6 +431,10 @@ export default function MailModulePage() {
       setDateValidationError('Invalid date selection.');
       return false;
     }
+    if (to > todayLocalDate()) {
+      setDateValidationError('To Date cannot be in the future.');
+      return false;
+    }
     if (toD < fromD) {
       setDateValidationError('To Date must be on or after From Date.');
       return false;
@@ -633,11 +631,11 @@ export default function MailModulePage() {
         </div>
       )}
 
-      {/* 2-COLUMN MAIN LAYOUT (Equal Height & Balanced Grid) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      {/* 2-column settings, then full-width report and log. Cards keep their own height, so one growing never stretches another */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Automatic Report Emails & Recipients */}
-        <div className="lg:col-span-7 flex flex-col h-full">
-          <div className="h-full bg-white border border-border rounded-card p-6 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-7 min-w-0">
+          <div className="bg-white border border-border rounded-card p-6 shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
@@ -926,234 +924,10 @@ export default function MailModulePage() {
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Manual Report Generation & SMTP Configuration */}
-        <div className="lg:col-span-5 flex flex-col justify-between gap-6 h-full">
-          {/* Manual Report Generation Card */}
-          <div className="bg-white border border-border rounded-card p-6 shadow-xs space-y-4">
-            <div className="flex items-center gap-3 pb-3 border-b border-border">
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <FileText className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="section-heading text-text-primary">Manual Report Generation</h2>
-                <p className="helper-text text-text-secondary">
-                  Select a date range to compile and dispatch an on-demand report.
-                </p>
-              </div>
-            </div>
-
-            {/* Date Range Inputs */}
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="manual-report-from-date" className="block text-xs font-medium text-text-secondary mb-1.5 cursor-pointer">
-                    From Date
-                  </label>
-                  <input
-                    type="date"
-                    id="manual-report-from-date"
-                    data-testid="manual-report-from-date"
-                    value={manualFromDate}
-                    onChange={(e) => {
-                      setManualFromDate(e.target.value);
-                      setDateValidationError(null);
-                    }}
-                    onClick={(e) => {
-                      try {
-                        e.currentTarget.showPicker();
-                      } catch {}
-                    }}
-                    className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-primary shadow-xs cursor-pointer"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="manual-report-to-date" className="block text-xs font-medium text-text-secondary mb-1.5 cursor-pointer">
-                    To Date
-                  </label>
-                  <input
-                    type="date"
-                    id="manual-report-to-date"
-                    data-testid="manual-report-to-date"
-                    value={manualToDate}
-                    onChange={(e) => {
-                      setManualToDate(e.target.value);
-                      setDateValidationError(null);
-                    }}
-                    onClick={(e) => {
-                      try {
-                        e.currentTarget.showPicker();
-                      } catch {}
-                    }}
-                    className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-primary shadow-xs cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              {dateValidationError && (
-                <p className="text-xs text-error flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {dateValidationError}
-                </p>
-              )}
-
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-                <button
-                  type="button"
-                  id="generate-manual-report-btn"
-                  data-testid="generate-manual-report-btn"
-                  onClick={handleGenerateManualReport}
-                  disabled={isGeneratingReport || isSendingManualReport}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
-                >
-                  {isGeneratingReport ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Compiling Data...</span>
-                    </>
-                  ) : (
-                    <>
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Generate Report Preview</span>
-                    </>
-                  )}
-                </button>
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    id="send-manual-report-btn"
-                    data-testid="send-manual-report-btn"
-                    onClick={handleSendManualReport}
-                    disabled={isSendingManualReport || isGeneratingReport || recipientList.length === 0}
-                    className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
-                  >
-                    {isSendingManualReport ? (
-                      <>
-                        <Send className="w-3.5 h-3.5 animate-pulse" />
-                        <span>Sending via SMTP...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Send to Recipients</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Generated Report Preview Card matching ClientHub Email Template */}
-            {generatedReport && (
-              <div
-                id="generated-report-preview"
-                data-testid="generated-report-preview"
-                className="mt-4 rounded-xl bg-white border border-border shadow-xs overflow-hidden animate-in fade-in duration-200"
-              >
-                {/* Header with Agency Branding (matching email card) */}
-                <div className="py-4 px-6 border-b border-slate-100 text-center bg-white">
-                  {user?.account?.logoUrl ? (
-                    <img
-                      src={user.account.logoUrl}
-                      alt={user.account.name || "Agency"}
-                      className="max-h-8 max-w-[160px] mx-auto object-contain mb-1"
-                    />
-                  ) : (
-                    <div className="text-base font-extrabold text-[#1e3a8a] tracking-tight">
-                      {user?.account?.name || "Acme Digital Agency Global"}
-                    </div>
-                  )}
-                  <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest mt-0.5">
-                    {(user?.account?.name || "Acme Digital Agency Global")} Secure Portal
-                  </div>
-                </div>
-
-                <div className="p-5 sm:p-6 space-y-4">
-                  {/* Heading */}
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                      Time Report: {generatedReport.startDate} to {generatedReport.endDate}
-                    </h3>
-                    <p className="text-xs text-slate-600 mt-1">
-                      Here is the automated summary of tracked time entries for your agency.
-                    </p>
-                  </div>
-
-                  {/* Summary Box */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-                    <p className="text-slate-700">
-                      <strong>Date Range:</strong> {generatedReport.startDate} to {generatedReport.endDate}
-                    </p>
-                    <p className="text-slate-700">
-                      <strong>Total Tracked:</strong>{" "}
-                      <span className="font-bold text-slate-900">{generatedReport.totalHoursFormatted}</span> across{" "}
-                      {generatedReport.totalEntriesCount} recorded entries
-                    </p>
-                    <div className="flex items-center gap-3 pt-1 text-[11px] text-slate-500">
-                      <span>
-                        Inside Hours: <strong className="text-emerald-700">{generatedReport.regularHoursFormatted || "0.00 hrs"}</strong>
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Outside Hours: <strong className="text-amber-700">{generatedReport.outsideHoursFormatted || "0.00 hrs"}</strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Employee Hours Breakdown */}
-                  {generatedReport.employeeBreakdown && generatedReport.employeeBreakdown.length > 0 ? (
-                    <div className="space-y-2 pt-2 border-t border-slate-100">
-                      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                        Employee Hours Breakdown
-                      </p>
-                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                        {generatedReport.employeeBreakdown.map((emp) => (
-                          <div
-                            key={emp.user.id}
-                            className="flex items-center justify-between text-xs py-2 px-3 rounded-lg bg-slate-50/70 border border-slate-200/80"
-                          >
-                            <div>
-                              <span className="font-semibold text-slate-900 block">{emp.user.name}</span>
-                              <span className="text-[10px] text-slate-500 font-mono">[{emp.user.employeeId}]</span>
-                            </div>
-                            <div className="text-right">
-                              <span className="font-mono text-slate-900 font-bold block">{emp.totalHoursFormatted}</span>
-                              <span className="text-[10px] text-slate-500">
-                                <span className="text-emerald-700">Inside: {emp.regularHoursFormatted}</span> &nbsp;•&nbsp; 
-                                <span className="text-amber-700">Outside: {emp.outsideHoursFormatted}</span>
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500 py-2">
-                      No employee activity recorded in this date range.
-                    </div>
-                  )}
-
-                  {/* Sample CTA Button */}
-                  <div className="pt-2 text-center">
-                    <div className="inline-flex items-center justify-center gap-1.5 px-6 py-2.5 rounded-lg bg-blue-600 text-white font-semibold text-xs shadow-xs">
-                      View Timesheet & Reports &rarr;
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1.5 font-mono">
-                      Recipient email button preview
-                    </p>
-                  </div>
-
-                  {/* Footer Note */}
-                  <div className="pt-3 border-t border-slate-100 text-center text-[11px] text-slate-400">
-                    Sent automatically by {(user?.account?.name || "ClientHub Agency")} Secure Portal
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
+        {/* RIGHT COLUMN: SMTP Configuration */}
+        <div className="lg:col-span-5 min-w-0">
           {/* SMTP Configuration Card (NO PASSWORD VIEW OPTION) */}
-          <div className="bg-white border border-border rounded-card p-6 shadow-xs mt-auto">
+          <div className="bg-white border border-border rounded-card p-6 shadow-xs">
             <button
               type="button"
               id="toggle-smtp-config-btn"
@@ -1373,6 +1147,250 @@ export default function MailModulePage() {
           </div>
         </div>
       </div>
+
+      {/* Manual Report Generation Card */}
+      <div className="bg-white border border-border rounded-card p-6 shadow-xs space-y-4">
+        <div className="flex items-center gap-3 pb-3 border-b border-border">
+          <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <FileText className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="section-heading text-text-primary">Manual Report Generation</h2>
+            <p className="helper-text text-text-secondary">
+              Select a date range to compile and dispatch an on-demand report.
+            </p>
+          </div>
+        </div>
+
+        {/* Date Range Inputs */}
+        <div className="flex flex-col lg:flex-row lg:items-end gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:flex-1">
+            <div>
+              <label htmlFor="manual-report-from-date" className="block text-xs font-medium text-text-secondary mb-1.5 cursor-pointer">
+                From Date
+              </label>
+              <input
+                type="date"
+                id="manual-report-from-date"
+                data-testid="manual-report-from-date"
+                value={manualFromDate}
+                max={manualToDate || todayLocalDate()}
+                onChange={(e) => {
+                  setManualFromDate(e.target.value);
+                  setDateValidationError(null);
+                }}
+                onClick={(e) => {
+                  try {
+                    e.currentTarget.showPicker();
+                  } catch {}
+                }}
+                className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-primary shadow-xs cursor-pointer"
+              />
+            </div>
+            <div>
+              <label htmlFor="manual-report-to-date" className="block text-xs font-medium text-text-secondary mb-1.5 cursor-pointer">
+                To Date
+              </label>
+              <input
+                type="date"
+                id="manual-report-to-date"
+                data-testid="manual-report-to-date"
+                value={manualToDate}
+                min={manualFromDate || undefined}
+                max={todayLocalDate()}
+                onChange={(e) => {
+                  setManualToDate(e.target.value);
+                  setDateValidationError(null);
+                }}
+                onClick={(e) => {
+                  try {
+                    e.currentTarget.showPicker();
+                  } catch {}
+                }}
+                className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-primary shadow-xs cursor-pointer"
+              />
+            </div>
+          </div>
+
+
+          {/* Action Buttons */}
+          <div className="flex flex-col sm:flex-row gap-2.5 lg:flex-1">
+            <button
+              type="button"
+              id="generate-manual-report-btn"
+              data-testid="generate-manual-report-btn"
+              onClick={handleGenerateManualReport}
+              disabled={isGeneratingReport || isSendingManualReport}
+              className="flex-1 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
+            >
+              {isGeneratingReport ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Compiling Data...</span>
+                </>
+              ) : (
+                <>
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Generate Report Preview</span>
+                </>
+              )}
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                id="send-manual-report-btn"
+                data-testid="send-manual-report-btn"
+                onClick={handleSendManualReport}
+                disabled={isSendingManualReport || isGeneratingReport || recipientList.length === 0}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                {isSendingManualReport ? (
+                  <>
+                    <Send className="w-3.5 h-3.5 animate-pulse" />
+                    <span>Sending via SMTP...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send to Recipients</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+        {dateValidationError && (
+          <p className="text-xs text-error flex items-center gap-1">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {dateValidationError}
+          </p>
+        )}
+      </div>
+
+      {/* Generated report preview, matching the ClientHub email template */}
+      {generatedReport && (
+        <div ref={previewRef} className="scroll-mt-24 bg-slate-50 border border-border rounded-card p-4 sm:p-6 shadow-xs space-y-4 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="section-heading text-text-primary">Report Preview</h2>
+            <button
+              type="button"
+              onClick={() => setGeneratedReport(null)}
+              className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-slate-200 transition cursor-pointer"
+              aria-label="Close report preview"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        <div
+          id="generated-report-preview"
+          data-testid="generated-report-preview"
+          className="max-w-2xl mx-auto rounded-xl bg-white border border-border shadow-xs overflow-hidden"
+        >
+          {/* Header with Agency Branding (matching email card) */}
+          <div className="py-4 px-6 border-b border-slate-100 text-center bg-white">
+            {user?.account?.logoUrl ? (
+              <img
+                src={user.account.logoUrl}
+                alt={user.account.name || "Agency"}
+                className="max-h-8 max-w-[160px] mx-auto object-contain mb-1"
+              />
+            ) : (
+              <div className="text-base font-extrabold text-[#1e3a8a] tracking-tight">
+                {user?.account?.name || "Acme Digital Agency Global"}
+              </div>
+            )}
+            <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest mt-0.5">
+              {(user?.account?.name || "Acme Digital Agency Global")} Secure Portal
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-4">
+            {/* Heading */}
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                Time Report: {generatedReport.startDate} to {generatedReport.endDate}
+              </h3>
+              <p className="text-xs text-slate-600 mt-1">
+                Here is the automated summary of tracked time entries for your agency.
+              </p>
+            </div>
+
+            {/* Summary Box */}
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+              <p className="text-slate-700">
+                <strong>Date Range:</strong> {generatedReport.startDate} to {generatedReport.endDate}
+              </p>
+              <p className="text-slate-700">
+                <strong>Total Tracked:</strong>{" "}
+                <span className="font-bold text-slate-900">{generatedReport.totalHoursFormatted}</span> across{" "}
+                {generatedReport.totalEntriesCount} recorded entries
+              </p>
+              <div className="flex items-center gap-3 pt-1 text-[11px] text-slate-500">
+                <span>
+                  Inside Hours: <strong className="text-emerald-700">{generatedReport.regularHoursFormatted || "0.00 hrs"}</strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Outside Hours: <strong className="text-amber-700">{generatedReport.outsideHoursFormatted || "0.00 hrs"}</strong>
+                </span>
+              </div>
+            </div>
+
+            {/* Employee Hours Breakdown */}
+            {generatedReport.employeeBreakdown && generatedReport.employeeBreakdown.length > 0 ? (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Employee Hours Breakdown
+                </p>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {generatedReport.employeeBreakdown.map((emp) => (
+                    <div
+                      key={emp.userId}
+                      className="flex items-center justify-between text-xs py-2 px-3 rounded-lg bg-slate-50/70 border border-slate-200/80"
+                    >
+                      <div>
+                        <span className="font-semibold text-slate-900 block">{emp.name}</span>
+                        <span className="text-[10px] text-slate-500 font-mono">{emp.employeeId ? `[${emp.employeeId}]` : emp.email}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-mono text-slate-900 font-bold block">{emp.totalHoursFormatted}</span>
+                        <span className="text-[10px] text-slate-500">
+                          <span className="text-emerald-700">Inside: {emp.regularHoursFormatted}</span> &nbsp;•&nbsp; 
+                          <span className="text-amber-700">Outside: {emp.outsideHoursFormatted}</span>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500 py-2">
+                No employee activity recorded in this date range.
+              </div>
+            )}
+
+            {/* Sample CTA Button */}
+            <div className="pt-2 text-center">
+              <Link
+                href={`/time-sheet?from=${generatedReport.startDate}&to=${generatedReport.endDate}`}
+                data-testid="report-view-timesheet"
+                className="inline-flex items-center justify-center gap-1.5 px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition"
+              >
+                View Timesheet & Reports &rarr;
+              </Link>
+              <p className="text-[11px] text-slate-500 mt-1.5">
+                Opens the Time Sheet for these dates
+              </p>
+            </div>
+
+            {/* Footer Note */}
+            <div className="pt-3 border-t border-slate-100 text-center text-[11px] text-slate-400">
+              Sent automatically by {(user?.account?.name || "ClientHub Agency")} Secure Portal
+            </div>
+          </div>
+        </div>
+        </div>
+      )}
 
       {/* 4. MAIL AUDIT LIST TABLE */}
       <div className="bg-white border border-border rounded-card p-6 shadow-xs space-y-4">

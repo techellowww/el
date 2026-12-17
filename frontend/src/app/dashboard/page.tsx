@@ -45,8 +45,8 @@ function DashboardTodayLoggedTime({ baseEntriesSeconds, hasActiveTimer }: { base
 
 export default function DashboardPage() {
   const { user } = useAuthStore();
-  const { activeTimer, schedule, syncActiveTimer, startTimer, stopTimer } = useTimerStore(
-    useShallow((s) => ({ activeTimer: s.activeTimer, schedule: s.schedule, syncActiveTimer: s.syncActiveTimer, startTimer: s.startTimer, stopTimer: s.stopTimer }))
+  const { activeTimer, timerLoaded, schedule, syncActiveTimer, startTimer, stopTimer } = useTimerStore(
+    useShallow((s) => ({ activeTimer: s.activeTimer, timerLoaded: s.timerLoaded, schedule: s.schedule, syncActiveTimer: s.syncActiveTimer, startTimer: s.startTimer, stopTimer: s.stopTimer }))
   );
 
   const cachedProjects = getCachedData<{ projects: any[] }>("/api/projects")?.projects;
@@ -286,6 +286,8 @@ export default function DashboardPage() {
                       <span className="text-success font-semibold">RUNNING</span>
                     </>
                   )
+                ) : !timerLoaded ? (
+                  <Skeleton className="inline-block h-4 w-16" />
                 ) : isAfterHours ? (
                   <span className="text-amber-700 font-medium flex items-center gap-1">
                     <Moon className="w-3 h-3 text-amber-600" />
@@ -298,7 +300,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="font-mono text-2xl sm:text-[28px] font-bold text-text-primary tracking-tight">
-              {activeTimer || detailsLoaded ? <DashboardLiveTimerDigit fallbackBaseSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} /> : <Skeleton className="inline-block align-middle h-8 w-36" />}
+              {activeTimer || (timerLoaded && detailsLoaded) ? <DashboardLiveTimerDigit fallbackBaseSeconds={baseTodayEntriesSeconds} hasActiveTimer={Boolean(activeTimer)} /> : <Skeleton className="inline-block align-middle h-8 w-36" />}
             </div>
 
             {activeTimer ? (
@@ -321,12 +323,12 @@ export default function DashboardPage() {
                     {activeTimer.isOvertime || (activeTimer.description && /\[Overtime\]/i.test(activeTimer.description)) ? (
                       <span className="text-amber-700 font-medium flex items-center gap-1">
                         <Moon className="w-3 h-3 text-amber-600 shrink-0" />
-                        <span>Overtime Mode • Runs until manually stopped</span>
+                        <span>{canStopTimer ? "Overtime Mode • Runs until manually stopped" : "Overtime Mode"}</span>
                       </span>
                     ) : schedule?.autoCutoffEnabled ? (
                       <span>Auto-stops at office end time ({afterHoursInfo.closingTime})</span>
                     ) : (
-                      <span>Manual stop only</span>
+                      <span>{canStopTimer ? "Manual stop only" : "Started on another device"}</span>
                     )}
                   </p>
                 </div>
@@ -354,6 +356,11 @@ export default function DashboardPage() {
                     Time Sheet
                   </Link>
                 </div>
+              </div>
+            ) : !timerLoaded ? (
+              <div data-testid="dashboard-timer-checking" className="space-y-2.5 pt-2 border-t border-border/70" role="status" aria-label="Checking timer">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
               </div>
             ) : (
               <div className="space-y-2.5 pt-2 border-t border-border/70">
@@ -630,6 +637,7 @@ export default function DashboardPage() {
       {/* Auto-Stop Office Hours Alert Banner */}
       {recentEntries.length > 0 &&
         recentEntries[0]?.description?.includes('[Auto-stopped: Office hours') &&
+        timerLoaded &&
         !activeTimer && (
           <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in shadow-xs">
             <div className="flex items-center gap-2.5">
@@ -813,7 +821,10 @@ export default function DashboardPage() {
                           <Square className="w-3 h-3 fill-current" />
                           <DashboardStopButtonTime />
                         </button>
-                      ) : isAfterHours ? (
+                      ) : !timerLoaded ? (
+                        <Skeleton className="h-6 w-24" />
+                      ) : activeTimer && !canStopTimer ? null /* one timer per person: nothing can start here until the other device stops */
+                      : isAfterHours ? (
                         <button
                           type="button"
                           onClick={() => handleStartProjectTimer(p.id, p.name, true)}

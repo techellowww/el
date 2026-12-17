@@ -40,3 +40,14 @@ export function errorResponse(
   if (label) console.error(`[${label}]`, error);
   return jsonError(fallback, 500);
 }
+
+/**
+ * Message for a failed action. Our own errors are written for people; database errors are not, and show
+ * internals, so they are replaced (the original is still logged by the caller).
+ */
+export function actionErrorMessage(err: any, fallback: string): string {
+  if (/^PrismaClient/.test(err?.name || "") || /prisma\.|Transaction API error/.test(err?.message || "")) {
+    return "The database could not complete this. Refresh the page to check, then try again.";
+  }
+  return err?.message || fallback;
+}

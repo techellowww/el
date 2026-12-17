@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { isPastDay } from "./pastDates";
 import { generateSecureToken, hashToken } from "@/lib/auth";
-import { queueNotification } from "./notificationService";
+import { queueNotification, transactionThenEmails } from "./notificationService";
 import { assertOwnedRecords } from "./ownership";
 
 export interface InvoiceItemInput {
@@ -38,21 +39,15 @@ async function assertTimeNotBilled(accountId: string, timeEntryIds: string[], db
   if (billed) throw new Error("Some of this time is already on another invoice.");
 }
 
-/**
- * Creates a DRAFT invoice. Does not assign an invoice number yet.
- * Per Section 6: "Invoice numbers are given when the invoice is sent, in order, with no gaps."
- */
-export async function createDraftInvoice(params: CreateInvoiceParams) {
-  if (!params.items || params.items.length === 0) {
+/** Checks the lines of a draft and works out the amounts. Throws a message naming the line that is wrong. */
+function prepareItems(accountId: string, items: InvoiceItemInput[]) {
+  if (!items || items.length === 0) {
     throw new Error("An invoice must contain at least one line item.");
   }
-  const dueDate = params.dueDate ? new Date(params.dueDate) : null;
-  if (dueDate && isNaN(dueDate.getTime())) throw new Error("The due date is not a valid date.");
-
   // Check every line before anything is saved: amounts are whole cents, never negative, and small enough
   // for the database's integer columns.
   let subtotalCents = 0;
-  const preparedItems = params.items.map((item, i) => {
+  const preparedItems = items.map((item, i) => {
     const line = `Line ${i + 1}`;
     if (typeof item?.description !== "string" || !item.description.trim()) {
       throw new Error(`${line}: a description is required.`);
@@ -71,7 +66,7 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
       throw new Error(`${line}: the amount is too large.`);
     }
     return {
-      accountId: params.accountId,
+      accountId,
       description: item.description.trim(),
       quantity: qty,
       unitPriceCents: price,
@@ -79,8 +74,20 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
       timeEntryId: item.timeEntryId || null,
     };
   });
-
   const timeEntryIds = preparedItems.map((i) => i.timeEntryId).filter(Boolean) as string[];
+  return { preparedItems, subtotalCents, timeEntryIds };
+}
+
+/**
+ * Creates a DRAFT invoice. Does not assign an invoice number yet.
+ * Per Section 6: "Invoice numbers are given when the invoice is sent, in order, with no gaps."
+ */
+export async function createDraftInvoice(params: CreateInvoiceParams) {
+  const dueDate = params.dueDate ? new Date(params.dueDate) : null;
+  if (dueDate && isNaN(dueDate.getTime())) throw new Error("The due date is not a valid date.");
+  if (params.dueDate && (await isPastDay(params.accountId, params.dueDate))) throw new Error("The due date cannot be in the past.");
+
+  const { preparedItems, subtotalCents, timeEntryIds } = prepareItems(params.accountId, params.items);
   await assertOwnedRecords({
     accountId: params.accountId,
     clientId: params.clientId,
@@ -117,6 +124,59 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
   return invoice;
 }
 
+/** Invoice numbers, sends and draft edits of one account run one after the other (held until the transaction ends). */
+const lockAccountInvoices = (tx: any, accountId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invoice-number:" + accountId}))`;
+
+/** Replaces the contents of a DRAFT invoice. A sent invoice never changes: void it and create a new one. */
+export async function updateDraftInvoice(invoiceId: string, params: CreateInvoiceParams, userId?: string) {
+  const { accountId } = params;
+  const existing = await prisma.invoice.findFirst({ where: { id: invoiceId, accountId }, select: { dueDate: true } });
+  if (!existing) throw new Error("Invoice not found");
+
+  const dueDate = params.dueDate ? new Date(params.dueDate) : null;
+  if (dueDate && isNaN(dueDate.getTime())) throw new Error("The due date is not a valid date.");
+  if (params.dueDate && (await isPastDay(accountId, params.dueDate, existing.dueDate ?? undefined))) {
+    throw new Error("The due date cannot be in the past.");
+  }
+  const { preparedItems, subtotalCents, timeEntryIds } = prepareItems(accountId, params.items);
+  await assertOwnedRecords({ accountId, clientId: params.clientId, projectId: params.projectId, timeEntryIds });
+
+  await prisma.$transaction(async (tx: any) => {
+    await lockAccountInvoices(tx, accountId);
+    await assertTimeNotBilled(accountId, timeEntryIds, tx, invoiceId);
+    const changed = await tx.invoice.updateMany({
+      where: { id: invoiceId, accountId, status: "DRAFT" },
+      data: {
+        clientId: params.clientId,
+        projectId: params.projectId || null,
+        subtotalCents,
+        totalCents: subtotalCents,
+        dueDate,
+        notes: params.notes?.trim() || null,
+      },
+    });
+    if (changed.count !== 1) throw new Error("Only draft invoices can be edited.");
+    await tx.invoiceItem.deleteMany({ where: { invoiceId } });
+    await tx.invoiceItem.createMany({ data: preparedItems.map((item) => ({ ...item, invoiceId })) });
+    await tx.auditLog.create({
+      data: {
+        accountId,
+        userId: userId || null,
+        action: "UPDATE",
+        entityType: "INVOICE",
+        entityId: invoiceId,
+        details: JSON.stringify({ totalCents: subtotalCents, lines: preparedItems.length }),
+      },
+    });
+  });
+
+  return prisma.invoice.findFirst({
+    where: { id: invoiceId, accountId },
+    include: { client: true, project: true, items: true },
+  });
+}
+
 /**
  * Sends an invoice to the client:
  * - Assigns sequential gapless invoice number for the account
@@ -127,30 +187,33 @@ export async function createDraftInvoice(params: CreateInvoiceParams) {
  * - Writes to audit log
  */
 export async function sendInvoice(invoiceId: string, accountId: string, userId?: string) {
-  return prisma.$transaction(async (tx: any) => {
-    const invoice = await tx.invoice.findFirst({
+  // Only what must succeed or fail together runs inside the transaction: every query there is a round trip
+  // to the database while this account's other sends wait.
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, accountId },
+    include: { client: true, account: true },
+  });
+  if (!invoice) throw new Error("Invoice not found");
+
+  // Random private token; only its hash is stored
+  const rawToken = "ch_inv_" + generateSecureToken(32);
+
+  const invoiceNumberDisplay: string = await prisma.$transaction(async (tx: any) => {
+    await lockAccountInvoices(tx, accountId);
+
+    // Read again under the lock, so two sends of one invoice cannot take two numbers
+    const current = await tx.invoice.findFirst({
       where: { id: invoiceId, accountId },
-      include: {
-        client: true,
-        items: true,
-        account: true,
-      },
+      select: { status: true, invoiceNumber: true, totalCents: true, items: { select: { timeEntryId: true } } },
     });
-
-    if (!invoice) {
-      throw new Error("Invoice not found");
+    if (!current) throw new Error("Invoice not found");
+    if (current.status === "PAID" || current.status === "VOID") {
+      throw new Error(`Cannot send an invoice with status ${current.status}`);
     }
 
-    if (invoice.status === "PAID" || invoice.status === "VOID") {
-      throw new Error(`Cannot send an invoice with status ${invoice.status}`);
-    }
-
-    // Determine sequential gapless invoice number if not already assigned.
-    // A per-account advisory lock (held until this transaction ends) makes two concurrent sends
-    // take numbers one after the other instead of both reading the same "highest" number.
-    let invoiceNumber = invoice.invoiceNumber;
+    // Sequential number without gaps, given once
+    let invoiceNumber = current.invoiceNumber;
     if (!invoiceNumber) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invoice-number:" + accountId}))`;
       const highest = await tx.invoice.findFirst({
         where: { accountId, invoiceNumber: { not: null } },
         orderBy: { invoiceNumber: "desc" },
@@ -158,96 +221,74 @@ export async function sendInvoice(invoiceId: string, accountId: string, userId?:
       });
       invoiceNumber = (highest?.invoiceNumber || 1000) + 1;
     }
+    const display = `INV-${String(invoiceNumber).padStart(4, "0")}`;
 
-    const invoiceNumberDisplay = `INV-${String(invoiceNumber).padStart(4, "0")}`;
-
-    // Generate random 64-character token and store hash
-    const rawToken = "ch_inv_" + generateSecureToken(32);
-    const tokenHash = hashToken(rawToken);
-
-    // Snapshot agency logo
-    const logoSnapshotUrl = invoice.account.logoUrl || null;
-
-    // Lock associated time entries
-    const linkedTimeEntryIds = invoice.items
-      .map((i: any) => i.timeEntryId)
-      .filter(Boolean) as string[];
-
-    // Another draft may hold the same time; whichever is sent first bills it (the advisory lock above
-    // makes concurrent sends of this account run one after the other)
-    await assertTimeNotBilled(accountId, linkedTimeEntryIds, tx, invoice.id);
-
-    if (linkedTimeEntryIds.length > 0) {
+    // Another draft may hold the same time; whichever is sent first bills it
+    const timeEntryIds = current.items.map((i: any) => i.timeEntryId).filter(Boolean) as string[];
+    if (timeEntryIds.length > 0) {
+      await assertTimeNotBilled(accountId, timeEntryIds, tx, invoiceId);
       await tx.timeEntry.updateMany({
-        where: { id: { in: linkedTimeEntryIds }, accountId },
-        data: {
-          isLocked: true,
-          invoiceId: invoice.id,
-        },
+        where: { id: { in: timeEntryIds }, accountId },
+        data: { isLocked: true, invoiceId },
       });
     }
 
-    const updated = await tx.invoice.update({
-      where: { id: invoice.id },
+    await tx.invoice.update({
+      where: { id: invoiceId },
       data: {
         invoiceNumber,
-        invoiceNumberDisplay,
+        invoiceNumberDisplay: display,
         status: "SENT",
         sentAt: new Date(),
-        tokenHash,
-        logoSnapshotUrl,
+        tokenHash: hashToken(rawToken),
+        logoSnapshotUrl: invoice.account.logoUrl || null,
       },
-      include: {
-        client: true,
-        project: true,
-        items: true,
-      },
+      select: { id: true },
     });
 
-    // Write audit log
     await tx.auditLog.create({
       data: {
         accountId,
         userId: userId || null,
         action: "SEND",
         entityType: "INVOICE",
-        entityId: invoice.id,
+        entityId: invoiceId,
         details: JSON.stringify({
-          invoiceNumber: invoiceNumberDisplay,
+          invoiceNumber: display,
           client: invoice.client.name,
-          totalCents: invoice.totalCents,
+          totalCents: current.totalCents,
         }),
       },
     });
-
-    // Queue email to client with button carrying link only (no prices/details in body per Section 8)
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const invoiceLink = `${appUrl}/invoice/${rawToken}`;
-
-    await queueNotification({
-      accountId,
-      type: "INVOICE_SENT",
-      recipientEmail: invoice.client.email,
-      subject: `New Invoice from ${invoice.account.name}: ${invoiceNumberDisplay}`,
-      metadata: {
-        heading: `New Invoice: ${invoiceNumberDisplay}`,
-        message: `${invoice.account.name} has prepared an invoice for your recent deliverables. Please view your invoice via the secure link below.`,
-        lines: [
-          `Hello ${invoice.client.name},`,
-          `A new invoice (${invoiceNumberDisplay}) has been issued for your account by ${invoice.account.name}.`,
-          `Please use the secure button below to inspect your invoice line items and view payment instructions.`,
-        ],
-        buttonText: "View Your Invoice",
-        buttonUrl: invoiceLink,
-      },
-    });
-
-    return {
-      invoice: updated,
-      rawToken,
-      invoiceUrl: `/invoice/${rawToken}`,
-    };
+    return display;
   });
+
+  // Queued only after the send is saved, so a failed send never emails the client.
+  // The button carries the link only (no prices or details in the body, per Section 8).
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  await queueNotification({
+    accountId,
+    type: "INVOICE_SENT",
+    recipientEmail: invoice.client.email,
+    subject: `New Invoice from ${invoice.account.name}: ${invoiceNumberDisplay}`,
+    metadata: {
+      heading: `New Invoice: ${invoiceNumberDisplay}`,
+      message: `${invoice.account.name} has prepared an invoice for your recent deliverables. Please view your invoice via the secure link below.`,
+      lines: [
+        `Hello ${invoice.client.name},`,
+        `A new invoice (${invoiceNumberDisplay}) has been issued for your account by ${invoice.account.name}.`,
+        `Please use the secure button below to inspect your invoice line items and view payment instructions.`,
+      ],
+      buttonText: "View Your Invoice",
+      buttonUrl: `${appUrl}/invoice/${rawToken}`,
+    },
+  });
+
+  const updated = await prisma.invoice.findFirst({
+    where: { id: invoiceId, accountId },
+    include: { client: true, project: true, items: true },
+  });
+  return { invoice: updated, rawToken, invoiceUrl: `/invoice/${rawToken}` };
 }
 
 /**
@@ -262,7 +303,7 @@ export async function markInvoiceAsPaid(
   userId?: string,
   options?: { paymentMethod?: string; notes?: string }
 ) {
-  return prisma.$transaction(async (tx: any) => {
+  return transactionThenEmails(async (tx, queueEmail) => {
     const invoice = await tx.invoice.findFirst({
       where: { id: invoiceId, accountId },
       include: {
@@ -333,7 +374,7 @@ export async function markInvoiceAsPaid(
       : `${appUrl}/clients`;
 
     // To Client
-    await queueNotification({
+    queueEmail({
       accountId,
       type: "PAYMENT_RECEIVED",
       recipientEmail: invoice.client.email,
@@ -356,7 +397,7 @@ export async function markInvoiceAsPaid(
       select: { email: true },
     });
     if (adminUser?.email) {
-      await queueNotification({
+      queueEmail({
         accountId,
         type: "PAYMENT_RECEIVED",
         recipientEmail: adminUser.email,

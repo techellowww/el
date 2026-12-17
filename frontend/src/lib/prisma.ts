@@ -38,7 +38,7 @@ const globalForPrisma = globalThis as unknown as {
   prisma: any | undefined;
 };
 
-const SCHEMA_VERSION = '2026-12-11-calendar-access-v1';
+const SCHEMA_VERSION = '2026-12-17-transaction-timeout-v1';
 
 export const db =
   globalForPrisma.prisma && globalForPrisma.prisma._schemaVersion === SCHEMA_VERSION
@@ -46,6 +46,8 @@ export const db =
     : (() => {
         const client = new PrismaClient({
           datasources: dbUrl ? { db: { url: dbUrl } } : undefined,
+          // Prisma's default is 5 seconds for a whole transaction, which a distant database can exceed
+          transactionOptions: { maxWait: 10_000, timeout: 30_000 },
           log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
         });
         client._schemaVersion = SCHEMA_VERSION;

@@ -22,13 +22,15 @@ import {
   Pencil,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/MiniModal";
+import { RichTextEditor } from "@/components/ui/RichTextEditor";
 import { EditProposalModal } from "@/components/forms/EditProposalModal";
 import { SkeletonTable, SkeletonValue } from "@/components/ui/Skeleton";
 
 interface PriceItem {
   name: string;
   description?: string;
-  priceCents: number;
+  /** As typed, in dollars */
+  price: string;
 }
 
 export default function ProposalsPage() {
@@ -53,12 +55,13 @@ export default function ProposalsPage() {
   // AI Generator States
   const [projectDescription, setProjectDescription] = useState("");
   const [pricingItems, setPricingItems] = useState<PriceItem[]>([
-    { name: "Website Architecture & UX Wireframes", priceCents: 150000 },
-    { name: "Full-Stack Development Sprint & CMS", priceCents: 350000 },
-    { name: "Staging Testing, QA & Launch Deployment", priceCents: 100000 },
+    { name: "Website Architecture & UX Wireframes", price: "1500" },
+    { name: "Full-Stack Development Sprint & CMS", price: "3500" },
+    { name: "Staging Testing, QA & Launch Deployment", price: "1000" },
   ]);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [generationsRemaining, setGenerationsRemaining] = useState<number | null>(null);
 
   // Review & Sending States
@@ -86,12 +89,13 @@ export default function ProposalsPage() {
     setContentHtml("");
     setProjectDescription("");
     setPricingItems([
-      { name: "Website Architecture & UX Wireframes", priceCents: 150000 },
-      { name: "Full-Stack Development Sprint & CMS", priceCents: 350000 },
-      { name: "Staging Testing, QA & Launch Deployment", priceCents: 100000 },
+      { name: "Website Architecture & UX Wireframes", price: "1500" },
+      { name: "Full-Stack Development Sprint & CMS", price: "3500" },
+      { name: "Staging Testing, QA & Launch Deployment", price: "1000" },
     ]);
     setErrorMsg(null);
     setAiError(null);
+    setAiNotice(null);
   };
 
   const handleCloseModal = () => {
@@ -129,7 +133,7 @@ export default function ProposalsPage() {
   }, []);
 
   const handleAddPriceItem = () => {
-    setPricingItems((prev) => [...prev, { name: "", priceCents: 50000 }]);
+    setPricingItems((prev) => [...prev, { name: "", price: "500" }]);
   };
 
   const handleRemovePriceItem = (index: number) => {
@@ -156,25 +160,42 @@ export default function ProposalsPage() {
 
     setIsGeneratingAi(true);
     setAiError(null);
+    setAiNotice(null);
 
     try {
-      const res = await fetch("/api/proposals", {
+      const requestDraft = () => fetch("/api/proposals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "AI_DRAFT",
           clientId: selectedClientId,
           projectDescription,
-          pricingItems,
+          pricingItems: pricingItems.map(({ price, ...item }) => ({ ...item, priceCents: Math.round((parseFloat(price) || 0) * 100) })),
         }),
       });
+      // fetch only throws when the connection itself failed, so one more try often gets through
+      const res = await requestDraft()
+        .catch(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return requestDraft();
+        })
+        .catch(() => {
+          throw new Error("Could not reach the server. Check your internet connection and try again. Nothing you typed is lost.");
+        });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => {
+        throw new Error("The server took too long to answer. Please try again.");
+      });
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate AI proposal");
       }
 
       setContentHtml(data.contentHtml);
+      if (data.source === "template_no_key") {
+        setAiNotice("AI writing is not set up on this server, so this is the standard template. Edit it below to fit the job.");
+      } else if (data.source === "template_ai_failed") {
+        setAiNotice("The AI could not write this one, so this is the standard template. Edit it below, or try again later.");
+      }
       if (data.generationsRemaining !== undefined) {
         setGenerationsRemaining(data.generationsRemaining);
       }
@@ -822,11 +843,10 @@ export default function ProposalsPage() {
                               <input
                                 type="number"
                                 placeholder="Price"
-                                step="50"
-                                value={item.priceCents / 100}
-                                onChange={(e) =>
-                                  handlePriceItemChange(idx, "priceCents", Math.round(parseFloat(e.target.value || "0") * 100))
-                                }
+                                step="0.01"
+                                min="0"
+                                value={item.price}
+                                onChange={(e) => handlePriceItemChange(idx, "price", e.target.value)}
                                 className="w-full px-2 py-1.5 rounded-lg border border-border bg-white text-xs font-mono text-text-primary focus:outline-none"
                               />
                             </div>
@@ -845,7 +865,8 @@ export default function ProposalsPage() {
                     </div>
                   </div>
 
-                  {aiError && <p className="text-xs text-red-600 font-medium">{aiError}</p>}
+                  {aiError && <p role="alert" className="text-xs text-red-600 font-medium">{aiError}</p>}
+                  {aiNotice && <p role="status" className="text-xs text-amber-700 font-medium">{aiNotice}</p>}
 
                   <button
                     type="button"
@@ -861,13 +882,12 @@ export default function ProposalsPage() {
 
               {/* Proposal Document Preview / Editor */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-text-secondary">Proposal Content (HTML / Rich Text)</label>
-                <textarea
-                  rows={8}
+                <span className="block text-xs font-medium text-text-secondary">Proposal Content</span>
+                <RichTextEditor
                   value={contentHtml}
-                  onChange={(e) => setContentHtml(e.target.value)}
-                  placeholder="<h2>Scope of Work</h2><p>Describe deliverables and timeline...</p>"
-                  className="w-full p-3 rounded-xl border border-border font-mono text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  onChange={setContentHtml}
+                  label="Proposal content"
+                  placeholder="Describe the scope of work, deliverables and timeline..."
                 />
               </div>
 

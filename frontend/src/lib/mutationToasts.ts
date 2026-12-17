@@ -88,7 +88,7 @@ const RULES: Rule[] = [
     pattern: /^proposals$/,
     message: ({ method, body, json }) => {
       if (method === "DELETE") return `${plural(Number(json?.count ?? body?.ids?.length ?? 0), "proposal")} deleted`;
-      if (body?.mode === "AI_DRAFT") return "AI draft generated";
+      if (body?.mode === "AI_DRAFT") return json?.source === "ai" ? "AI draft generated" : "Standard template added";
       return "Proposal created successfully";
     },
   },
@@ -120,6 +120,7 @@ const RULES: Rule[] = [
         case "SEND": return "Invoice sent to the client";
         case "PAY": return "Invoice marked as paid";
         case "VOID": return "Invoice voided";
+        case "UPDATE": return "Draft invoice updated";
         default: return "Invoice updated successfully";
       }
     },

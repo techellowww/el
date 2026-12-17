@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/api";
+import { actionErrorMessage, requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { createDraftInvoice, deleteInvoices } from "@/services/invoiceService";
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     console.error("Create invoice error:", err);
     const notFound = /^(Client|Project|Time entry) not found/.test(err?.message || "");
-    return NextResponse.json({ error: err.message || "Failed to create invoice" }, { status: notFound ? 404 : 400 });
+    return NextResponse.json({ error: actionErrorMessage(err, "Failed to create invoice") }, { status: notFound ? 404 : 400 });
   }
 }
 
@@ -84,7 +84,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(result);
   } catch (err: any) {
     console.error("Bulk delete invoices error:", err);
-    return NextResponse.json({ error: err.message || "Failed to delete invoices" }, { status: 400 });
+    return NextResponse.json({ error: actionErrorMessage(err, "Failed to delete invoices") }, { status: 400 });
   }
 }
 

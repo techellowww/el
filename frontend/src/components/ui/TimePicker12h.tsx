@@ -11,6 +11,8 @@ interface TimePicker12hProps {
   id?: string;
   dataTestId?: string;
   size?: 'default' | 'sm';
+  /** "HH:mm": only later times on the same day can be chosen */
+  after?: string;
 }
 
 /**
@@ -84,22 +86,29 @@ export function TimePicker12h({
   id,
   dataTestId,
   size = 'default',
+  after,
 }: TimePicker12hProps) {
   const { hour12, minute, period } = parse24hTo12h(value);
 
+  // Choosing an hour or AM/PM can land on minutes that are too early: move to the next time that is allowed
+  const choose = (time: string) => {
+    if (!after || time > after) return onChange(time);
+    const [h, m] = after.split(':').map(Number);
+    const next = Math.min(h * 60 + m + 1, 23 * 60 + 59);
+    onChange(`${String(Math.floor(next / 60)).padStart(2, '0')}:${String(next % 60).padStart(2, '0')}`);
+  };
+  const tooEarly = (latest: string) => Boolean(after && latest <= after);
+
   const handleHourChange = (newHour: number) => {
-    const updated = format12hTo24h(newHour, minute, period);
-    onChange(updated);
+    choose(format12hTo24h(newHour, minute, period));
   };
 
   const handleMinuteChange = (newMinute: string) => {
-    const updated = format12hTo24h(hour12, newMinute, period);
-    onChange(updated);
+    choose(format12hTo24h(hour12, newMinute, period));
   };
 
   const handlePeriodChange = (newPeriod: 'AM' | 'PM') => {
-    const updated = format12hTo24h(hour12, minute, newPeriod);
-    onChange(updated);
+    choose(format12hTo24h(hour12, minute, newPeriod));
   };
 
   const selectPadding = size === 'sm' ? 'py-1.5 px-1.5 text-xs sm:text-sm' : 'py-2 px-2.5 text-sm';
@@ -136,7 +145,7 @@ export function TimePicker12h({
             title="Hour"
           >
             {HOURS.map((h) => (
-              <option key={h} value={h}>
+              <option key={h} value={h} disabled={tooEarly(format12hTo24h(h, '59', period))}>
                 {String(h).padStart(2, '0')}
               </option>
             ))}
@@ -158,7 +167,7 @@ export function TimePicker12h({
             title="Minute"
           >
             {MINUTES.map((m) => (
-              <option key={m} value={m}>
+              <option key={m} value={m} disabled={tooEarly(format12hTo24h(hour12, m, period))}>
                 {m}
               </option>
             ))}
@@ -171,9 +180,10 @@ export function TimePicker12h({
             type="button"
             id={id ? `${id}-am` : undefined}
             data-testid={id ? `${id}-am` : undefined}
-            disabled={disabled}
+            disabled={disabled || tooEarly('11:59')}
+            title={tooEarly('11:59') ? 'Must be after the start time' : undefined}
             onClick={() => handlePeriodChange('AM')}
-            className={`${buttonPadding} rounded-lg font-bold transition-all cursor-pointer ${
+            className={`${buttonPadding} rounded-lg font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               period === 'AM'
                 ? 'bg-white text-primary border border-slate-200/90 shadow-xs'
                 : 'text-text-secondary hover:text-text-primary'

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { closeOnBackdropClick } from '@/lib/modalBackdrop';
+import { RichTextEditor } from "@/components/ui/RichTextEditor";
 import { SkeletonForm } from "@/components/ui/Skeleton";
 
 /**
@@ -102,15 +103,10 @@ export function EditProposalModal({
               <span>Proposal title</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} required />
             </label>
-            <label className="block text-xs text-text-secondary space-y-1">
-              <span>Proposal content (HTML / rich text)</span>
-              <textarea
-                value={contentHtml}
-                onChange={(e) => setContentHtml(e.target.value)}
-                rows={14}
-                className={`${inputClass} font-mono text-xs`}
-              />
-            </label>
+            <div className="text-xs text-text-secondary space-y-1">
+              <span>Proposal content</span>
+              <RichTextEditor value={contentHtml} onChange={setContentHtml} label="Proposal content" />
+            </div>
             <p className="text-[11px] text-text-secondary">Only drafts can be changed here. After sending, the version is locked for signing.</p>
           </div>
         )}

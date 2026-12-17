@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import { ManualTimeEntryForm } from "@/components/forms/ManualTimeEntryForm";
 import { useShallow } from "zustand/react/shallow";
 import { useAuthStore, useTimerStore, formatSecondsToTimer, checkIsAfterOfficeHours, isTimerOnThisDevice } from "@/lib/store";
-import { entryNotes, formatLocalDate, getInitials } from "@/lib/utils";
+import { clampDate, entryNotes, formatLocalDate, getInitials, todayLocalDate } from "@/lib/utils";
 import { TimeByTask } from "@/components/ui/TimeByTask";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { cachedFetch } from "@/lib/apiCache";
@@ -23,7 +23,7 @@ import {
   RotateCcw,
   Briefcase,
 } from "lucide-react";
-import { SkeletonTable, SkeletonValue } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonTable, SkeletonValue } from "@/components/ui/Skeleton";
 
 
 const getPresetDates = (preset: string) => {
@@ -71,8 +71,8 @@ function TimeSheetTimerDigits() {
 export default function TimeSheetPage() {
   const { user } = useAuthStore();
   const isAdmin = user?.role === "ADMIN";
-  const { activeTimer, schedule, startTimer, stopTimer, error } = useTimerStore(
-    useShallow((s) => ({ activeTimer: s.activeTimer, schedule: s.schedule, startTimer: s.startTimer, stopTimer: s.stopTimer, error: s.error }))
+  const { activeTimer, timerLoaded, schedule, startTimer, stopTimer, error } = useTimerStore(
+    useShallow((s) => ({ activeTimer: s.activeTimer, timerLoaded: s.timerLoaded, schedule: s.schedule, startTimer: s.startTimer, stopTimer: s.stopTimer, error: s.error }))
   );
 
   const [projects, setProjects] = useState<any[]>([]);
@@ -121,8 +121,23 @@ export default function TimeSheetPage() {
     }
   }, [isAdmin]);
 
-  // Main data fetcher applying all filters
+  // Opened from a report (/time-sheet?from=YYYY-MM-DD&to=YYYY-MM-DD): show those dates
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const isDay = (v: string | null): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)));
+    const from = params.get("from");
+    const to = params.get("to");
+    if (!isDay(from) || !isDay(to) || from > to) return;
+    setStartDate(from);
+    setEndDate(to);
+    setIsAllDates(false);
+    setDatePreset("custom");
+  }, []);
+
+  // Main data fetcher applying all filters. Only the newest request may fill the page.
+  const latestTimeRequest = useRef(0);
   const fetchTimeData = async () => {
+    const requestId = ++latestTimeRequest.current;
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -138,12 +153,12 @@ export default function TimeSheetPage() {
       const res = await fetch(`/api/time?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setEntries(data.entries || []);
+        if (requestId === latestTimeRequest.current) setEntries(data.entries || []);
       }
     } catch (err) {
       console.error("Time sheet fetch error:", err);
     } finally {
-      setLoading(false);
+      if (requestId === latestTimeRequest.current) setLoading(false);
     }
   };
 
@@ -161,13 +176,13 @@ export default function TimeSheetPage() {
   };
 
   const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setStartDate(e.target.value);
+    setStartDate(clampDate(e.target.value, undefined, endDate || todayLocalDate()));
     setIsAllDates(false);
     setDatePreset("custom");
   };
 
   const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setEndDate(e.target.value);
+    setEndDate(clampDate(e.target.value, startDate, todayLocalDate()));
     setIsAllDates(false);
     setDatePreset("custom");
   };
@@ -301,7 +316,7 @@ export default function TimeSheetPage() {
                     ? isOvertimeRunning
                       ? "bg-amber-50 text-amber-800 border border-amber-300"
                       : "bg-green-50 text-success border border-green-200"
-                    : isAfterHours
+                    : timerLoaded && isAfterHours
                     ? "bg-amber-50 text-amber-800 border border-amber-200"
                     : "bg-slate-100 text-text-secondary border border-border"
                 }`}
@@ -327,10 +342,14 @@ export default function TimeSheetPage() {
                 <span>
                   {activeTimer
                     ? activeTimer.pausedAt
-                      ? "TIMER PAUSED - SHARE SCREEN TO RESUME"
+                      ? isTimerOnThisDevice(activeTimer)
+                        ? "TIMER PAUSED - SHARE SCREEN TO RESUME"
+                        : "TIMER PAUSED ON ANOTHER DEVICE"
                       : isOvertimeRunning
                       ? "OVERTIME RUNNING"
                       : "TIMER RUNNING"
+                    : !timerLoaded
+                    ? "CHECKING TIMER..."
                     : isAfterHours
                     ? afterHoursInfo.isDayOff
                       ? "DAY OFF TODAY"
@@ -339,7 +358,7 @@ export default function TimeSheetPage() {
                 </span>
               </div>
 
-              {activeTimer && (
+              {activeTimer && isTimerOnThisDevice(activeTimer) && (
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
                     isOvertimeRunning
@@ -376,7 +395,7 @@ export default function TimeSheetPage() {
             </div>
 
             <div className="font-mono text-3xl sm:text-4xl lg:text-5xl font-semibold text-text-primary tracking-tight">
-              <TimeSheetTimerDigits />
+              {activeTimer || timerLoaded ? <TimeSheetTimerDigits /> : <Skeleton className="inline-block align-middle h-10 w-48" />}
             </div>
 
             {activeTimer && (
@@ -397,6 +416,10 @@ export default function TimeSheetPage() {
               <Square className="w-4 h-4 fill-white shrink-0" />
               <span>Stop Timer</span>
             </button>
+          ) : !timerLoaded ? (
+            <div data-testid="timesheet-timer-checking" role="status" aria-label="Checking timer" className="w-full 2xl:w-96">
+              <Skeleton className="h-11 w-full" />
+            </div>
           ) : (
             <form
               onSubmit={handleStartTimer}
@@ -599,7 +622,9 @@ export default function TimeSheetPage() {
             <div className="relative">
               <input
                 type="date"
+                data-testid="timesheet-from-date"
                 value={startDate}
+                max={endDate || todayLocalDate()}
                 onChange={handleStartDateChange}
                 onClick={(e) => {
                   try {
@@ -619,7 +644,10 @@ export default function TimeSheetPage() {
             <div className="relative">
               <input
                 type="date"
+                data-testid="timesheet-to-date"
                 value={endDate}
+                min={startDate || undefined}
+                max={todayLocalDate()}
                 onChange={handleEndDateChange}
                 onClick={(e) => {
                   try {

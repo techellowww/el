@@ -218,6 +218,8 @@ function buildReportEmailHtml(opts: {
   const agencyName = opts.agencyName || 'Acme Digital Agency Global';
   const agencyLogoUrl = opts.agencyLogoUrl || null;
   const appUrl = opts.appUrl || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  // Opens the Time Sheet on the dates of this report
+  const timeSheetUrl = `${appUrl}/time-sheet?from=${encodeURIComponent(opts.startDate)}&amp;to=${encodeURIComponent(opts.endDate)}`;
 
   const logoHtml = agencyLogoUrl
     ? `<img src="${agencyLogoUrl}" alt="${agencyName}" style="max-height: 48px; max-width: 200px; object-fit: contain; margin-bottom: 8px;" />`
@@ -373,12 +375,12 @@ function buildReportEmailHtml(opts: {
 
           <!-- Primary CTA Button -->
           <div style="margin: 32px 0 20px 0; text-align: center;">
-            <a href="${appUrl}/time-sheet" style="background-color: #2563eb; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-size: 15px; font-weight: 600; display: inline-block; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">
+            <a href="${timeSheetUrl}" style="background-color: #2563eb; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-size: 15px; font-weight: 600; display: inline-block; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">
               View Timesheet & Reports &rarr;
             </a>
             <div style="margin-top: 10px; font-size: 12px; color: #64748b;">
               Or copy and paste this link in your browser: <br/>
-              <a href="${appUrl}/time-sheet" style="color: #2563eb; word-break: break-all;">${appUrl}/time-sheet</a>
+              <a href="${timeSheetUrl}" style="color: #2563eb; word-break: break-all;">${timeSheetUrl}</a>
             </div>
           </div>
 

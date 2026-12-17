@@ -5,7 +5,7 @@ import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { ListScroll, Pagination, usePager } from "@/components/ui/Pagination";
 import Link from 'next/link';
 import { useAuthStore, useTimerStore } from '@/lib/store';
-import { formatLocalDate } from '@/lib/utils';
+import { clampDate, formatLocalDate, todayLocalDate } from '@/lib/utils';
 import { requestScreenStream, isScreenStreamActive, captureAndUploadActivityScreenshot } from '@/lib/screenshotCapture';
 import { cachedFetch, invalidateApiCache } from '@/lib/apiCache';
 import JSZip from 'jszip';
@@ -262,20 +262,12 @@ export default function ScreenshotModulePage() {
 
   const handleStartDateChange = (val: string) => {
     // From Date should not cross To Date
-    if (filterEndDate && val && val > filterEndDate) {
-      setFilterStartDate(filterEndDate);
-    } else {
-      setFilterStartDate(val);
-    }
+    setFilterStartDate(clampDate(val, undefined, filterEndDate || todayLocalDate()));
   };
 
   const handleEndDateChange = (val: string) => {
     // To Date should not be before From Date
-    if (filterStartDate && val && val < filterStartDate) {
-      setFilterEndDate(filterStartDate);
-    } else {
-      setFilterEndDate(val);
-    }
+    setFilterEndDate(clampDate(val, filterStartDate, todayLocalDate()));
   };
 
   const loadScreenshots = async () => {
@@ -1268,7 +1260,7 @@ export default function ScreenshotModulePage() {
               id="filter-from-date"
               data-testid="filter-from-date"
               value={filterStartDate}
-              max={filterEndDate || undefined}
+              max={filterEndDate || todayLocalDate()}
               onChange={(e) => handleStartDateChange(e.target.value)}
               onClick={(e) => {
                 try {
@@ -1290,6 +1282,7 @@ export default function ScreenshotModulePage() {
               data-testid="filter-to-date"
               value={filterEndDate}
               min={filterStartDate || undefined}
+              max={todayLocalDate()}
               onChange={(e) => handleEndDateChange(e.target.value)}
               onClick={(e) => {
                 try {

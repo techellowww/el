@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/api";
+import { actionErrorMessage, requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { sendInvoice, markInvoiceAsPaid, voidInvoice, deleteInvoice } from "@/services/invoiceService";
+import { sendInvoice, updateDraftInvoice, markInvoiceAsPaid, voidInvoice, deleteInvoice } from "@/services/invoiceService";
+
+// A send over a slow database connection must not be cut off half way
+export const maxDuration = 60;
 
 export async function GET(
   request: Request,
@@ -45,6 +48,23 @@ export async function PATCH(
       return NextResponse.json(result);
     }
 
+    if (action === "UPDATE") {
+      if (!body.clientId) return NextResponse.json({ error: "Client is required" }, { status: 400 });
+      const invoice = await updateDraftInvoice(
+        id,
+        {
+          accountId: session.accountId,
+          clientId: body.clientId,
+          projectId: body.projectId || undefined,
+          dueDate: body.dueDate || undefined,
+          notes: body.notes || undefined,
+          items: Array.isArray(body.items) ? body.items : [],
+        },
+        session.userId
+      );
+      return NextResponse.json({ invoice });
+    }
+
     if (action === "PAY") {
       const result = await markInvoiceAsPaid(id, session.accountId, session.userId, {
         paymentMethod: paymentMethod || "MANUAL",
@@ -58,11 +78,11 @@ export async function PATCH(
       return NextResponse.json({ invoice: result });
     }
 
-    return NextResponse.json({ error: "Invalid action. Supported actions: SEND, PAY, VOID" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid action. Supported actions: UPDATE, SEND, PAY, VOID" }, { status: 400 });
   } catch (err: any) {
     console.error(`Invoice action [${action}] error:`, err);
     return NextResponse.json(
-      { error: err.message || "Failed to process invoice action" },
+      { error: actionErrorMessage(err, "Failed to process invoice action") },
       { status: /not found/i.test(err?.message || "") ? 404 : 400 }
     );
   }
@@ -84,7 +104,7 @@ export async function DELETE(
     console.error(`Failed to delete invoice ${id}:`, err);
     const notFound = err?.message === "Invoice not found";
     return NextResponse.json(
-      { error: err.message || "Failed to delete invoice" },
+      { error: actionErrorMessage(err, "Failed to delete invoice") },
       { status: notFound ? 404 : 409 }
     );
   }

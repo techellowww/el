@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { startHasPassed } from "@/lib/meetingTimes";
+import { isPastDay } from "./pastDates";
 import { buildClientHubEmailHtml, isEmailTypeEnabled } from "./notificationService";
 import { getSmtpSettings, createTransporter } from "./emailService";
 
@@ -97,6 +99,8 @@ export async function createCalendarEvent(params: CreateEventParams) {
   if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
     throw new Error("Invalid start or end time. End time must be after start time.");
   }
+  if (await isPastDay(params.accountId, start)) throw new Error("A meeting cannot be scheduled on a past date.");
+  if (startHasPassed(start)) throw new Error("This start time has already passed. Choose a later time.");
 
   const account = await prisma.account.findUnique({
     where: { id: params.accountId },

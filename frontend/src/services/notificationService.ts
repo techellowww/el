@@ -71,6 +71,20 @@ export async function queueNotification(params: QueueNotificationParams) {
   }
 }
 
+/**
+ * Runs a database transaction and queues its emails only after it is saved. Queuing inside the transaction would
+ * use a second connection while the first is held (slow, or stuck when only one is allowed), and would email
+ * people about a change that was then rolled back.
+ */
+export async function transactionThenEmails<T>(
+  work: (tx: any, queueEmail: (email: QueueNotificationParams) => void) => Promise<T>
+): Promise<T> {
+  const emails: QueueNotificationParams[] = [];
+  const result = await prisma.$transaction((tx: any) => work(tx, (email) => void emails.push(email)));
+  for (const email of emails) await queueNotification(email);
+  return result;
+}
+
 /** SMTP transport for an account: its own saved SMTP settings, else the server environment. */
 async function getTransporter(accountId: string) {
   const cfg = await getSmtpSettings(accountId);

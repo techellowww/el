@@ -100,6 +100,7 @@ const login = async (email, password) => {
   const rep = r.b.report || {};
   check('RP1', 'Report total equals the database total for this company only', r.s === 200 && rep.totalTrackedSeconds === dbSum, { s: r.s, report: rep.totalTrackedSeconds, db: dbSum });
   check('RP2', "Report lists no other company's employees", r.s === 200 && (rep.employeeBreakdown || []).every((x) => !betaEmails.includes(x.email)) && JSON.stringify(rep).indexOf('beta_admin@test.com') === -1, (rep.employeeBreakdown || []).map((x) => x.email));
+  check('RP5', 'Each employee in the report has a name and total, inside and outside hours', (rep.employeeBreakdown || []).length > 0 && rep.employeeBreakdown.every((x) => x.userId && x.name && x.totalHoursFormatted && x.regularHoursFormatted && x.outsideHoursFormatted), rep.employeeBreakdown);
   r = await call('beta', 'POST', '/api/mail/generate-report', { startDate: from, endDate: to });
   const alphaEmails = (await p.user.findMany({ where: { accountId: ALPHA }, select: { email: true } })).map((u) => u.email);
   check('RP3', "The other company's report has none of this company's people", r.s === 200 && (r.b.report?.employeeBreakdown || []).every((x) => !alphaEmails.includes(x.email)), (r.b.report?.employeeBreakdown || []).length);

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/api";
+import { actionErrorMessage, requireSession } from "@/lib/api";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { prisma } from "@/lib/prisma";
 import { sendProposal, deleteProposal } from "@/services/proposalService";
+
+export const maxDuration = 60;
 
 export async function GET(
   request: Request,
@@ -118,7 +120,7 @@ export async function PATCH(
   } catch (err: any) {
     console.error(`Proposal action [${action}] error:`, err);
     return NextResponse.json(
-      { error: err.message || "Failed to process proposal action" },
+      { error: actionErrorMessage(err, "Failed to process proposal action") },
       { status: /not found/i.test(err?.message || "") ? 404 : 400 }
     );
   }
@@ -139,7 +141,7 @@ export async function DELETE(
   } catch (err: any) {
     console.error(`Failed to delete proposal ${id}:`, err);
     return NextResponse.json(
-      { error: err.message || "Failed to delete proposal" },
+      { error: actionErrorMessage(err, "Failed to delete proposal") },
       { status: /not found/i.test(err?.message || "") ? 404 : 400 }
     );
   }

@@ -16,7 +16,7 @@ const res = []; const ok = (id, n, pass, x = "") => { res.push(pass); console.lo
   await m.getByRole("button", { name: /Manual Editor/ }).click(); await pg.waitForTimeout(300);
   await m.locator("select").first().selectOption({ label: "Bright Bakery (Bright Bakery Co.)" }).catch(async () => m.locator("select").first().selectOption({ index: 1 }));
   await m.getByPlaceholder(/Website Redesign & E-Commerce/).fill(TAG);
-  await m.locator("textarea").last().fill("<h2>Scope</h2><p>First draft wording.</p>");
+  await m.getByRole("textbox", { name: "Proposal content" }).fill("First draft wording.");
   await m.locator("input[type=checkbox]").last().check();
   await m.getByRole("button", { name: /Save Draft Proposal/ }).click(); await pg.waitForTimeout(2500);
   const row = () => pg.locator("tbody tr", { hasText: TAG }).first();
@@ -25,9 +25,9 @@ const res = []; const ok = (id, n, pass, x = "") => { res.push(pass); console.lo
 
   await row().getByTitle("Edit draft proposal").click(); await pg.waitForTimeout(1500);
   m = pg.getByRole("dialog", { name: "Edit proposal" });
-  ok("R3", "Edit form loads the current title and content", (await m.locator("input").first().inputValue()) === TAG && /First draft wording/.test(await m.locator("textarea").inputValue()));
+  ok("R3", "Edit form loads the current title and content", (await m.locator("input").first().inputValue()) === TAG && /First draft wording/.test(await m.getByRole("textbox", { name: "Proposal content" }).innerText()));
   await m.locator("input").first().fill(TAG + " v2");
-  await m.locator("textarea").fill("<h2>Scope</h2><p>Updated wording after review.</p>");
+  await m.getByRole("textbox", { name: "Proposal content" }).fill("Updated wording after review.");
   await m.getByRole("button", { name: /Save changes/ }).click(); await pg.waitForTimeout(2500);
   ok("R4", "Edited title shows in the list", (await pg.locator("tbody tr", { hasText: TAG + " v2" }).count()) === 1);
   const [popup] = await Promise.all([pg.waitForEvent("popup"), row().getByTitle("Preview what the client sees").click()]);

@@ -3,6 +3,8 @@ import { jsonError, requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { userCanManageCalendar } from "@/lib/auth/access";
 import { notifyEventAttendees } from "@/services/calendarService";
+import { isPastDay } from "@/services/pastDates";
+import { startHasPassed } from "@/lib/meetingTimes";
 
 async function loadEditableEvent(request: Request, params: Promise<{ id: string }>) {
   const session = await requireSession(request);
@@ -52,6 +54,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const end = body.endTime !== undefined ? new Date(body.endTime) : event.endTime;
   if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
     return NextResponse.json({ error: "Invalid start or end time. End time must be after start time." }, { status: 400 });
+  }
+  if (body.startTime !== undefined && (await isPastDay(session.accountId, start, event.startTime))) {
+    return NextResponse.json({ error: "A meeting cannot be moved to a past date." }, { status: 400 });
+  }
+  // The form works in whole minutes, so seconds do not count as a change
+  const minuteOf = (d: Date) => Math.floor(d.getTime() / 60_000);
+  if (minuteOf(start) !== minuteOf(event.startTime) && startHasPassed(start)) {
+    return NextResponse.json({ error: "This start time has already passed. Choose a later time." }, { status: 400 });
   }
   if (body.startTime !== undefined) data.startTime = start;
   if (body.endTime !== undefined) data.endTime = end;

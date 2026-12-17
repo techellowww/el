@@ -58,7 +58,7 @@ export default async function ProposalStaffPreviewPage({ params }: { params: Pro
         </div>
         {version?.contentHtml ? (
           <div
-            className="prose prose-sm max-w-none text-slate-800"
+            className="rich-text max-w-none text-sm leading-relaxed text-slate-800 overflow-x-auto break-words"
             dangerouslySetInnerHTML={{ __html: sanitizeHtml(version.contentHtml) }}
           />
         ) : (

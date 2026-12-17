@@ -1,8 +1,9 @@
 import crypto from "crypto";
+import Anthropic from "@anthropic-ai/sdk";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { prisma } from "@/lib/prisma";
 import { generateSecureToken, hashToken } from "@/lib/auth";
-import { queueNotification } from "./notificationService";
+import { transactionThenEmails } from "./notificationService";
 import { assertOwnedRecords } from "./ownership";
 
 export interface ProposalPriceItem {
@@ -19,6 +20,43 @@ export interface CreateProposalParams {
   title: string;
   contentJson?: string;
   contentHtml?: string;
+}
+
+type DraftSource = "ai" | "template_no_key" | "template_ai_failed";
+
+async function writeProposalWithClaude(
+  clientName: string,
+  projectDescription: string
+): Promise<{ html: string; tokens: number; source: DraftSource }> {
+  if (!process.env.ANTHROPIC_API_KEY) return { html: "", tokens: 0, source: "template_no_key" };
+  try {
+    // Must finish inside the route's 60 second limit, so one attempt only
+    const client = new Anthropic({ timeout: 50_000, maxRetries: 0 });
+    const response = await client.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 8000,
+      output_config: { effort: "low" },
+      system: `You write website and software project proposals for an agency to send to its client.
+Reply with the proposal body only, as an HTML fragment using h3, p, ul, ol, li, strong and em. No code fences, no html or body tags, no attributes.
+Do not mention or invent any prices: the agency adds its own price table after your text.
+Use these sections: Executive Summary; Scope of Work & Deliverables; Phases & Timeline; Client Collaboration; Quality Assurance & Launch. Keep it under 700 words.`,
+      messages: [{ role: "user", content: `Client: ${clientName}\n\nWhat the client needs:\n${projectDescription}` }],
+    });
+    const tokens = response.usage.input_tokens + response.usage.output_tokens;
+    const html = response.content
+      .map((block) => (block.type === "text" ? block.text : ""))
+      .join("")
+      .replace(/^\s*```(?:html)?\s*|\s*```\s*$/g, "")
+      .trim();
+    // A refused or cut-off answer is not a usable proposal
+    if (response.stop_reason === "end_turn" && html) return { html, tokens, source: "ai" };
+    console.warn("AI proposal draft not usable, using the template:", response.stop_reason);
+    return { html: "", tokens, source: "template_ai_failed" };
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) console.warn(`AI proposal draft failed (${err.status ?? "no response"}), using the template:`, err.message);
+    else console.warn("AI proposal draft failed, using the template:", err);
+    return { html: "", tokens: 0, source: "template_ai_failed" };
+  }
 }
 
 /**
@@ -53,49 +91,10 @@ export async function generateAiProposalDraft(params: {
     );
   }
 
-  // Generate structured proposal wording
-  // If Anthropic API key is provided, we can call it server-side.
-  // Otherwise, we provide an intelligent, deterministic professional proposal draft.
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  let aiText = "";
-
-  if (apiKey) {
-    try {
-      const response = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "claude-3-5-sonnet-20241022",
-          max_tokens: 1500,
-          messages: [
-            {
-              role: "user",
-              content: `You are an expert agency proposal writer. Write a clear, persuasive, and professional website proposal narrative for client "${params.clientName}".
-The project requirement is: "${params.projectDescription}".
-Do NOT generate or invent any prices in your narrative. Prices are fixed separately by the agency.
-Format your response with the following sections in clean HTML:
-1. Executive Summary & Vision
-2. Scope of Work & Deliverables
-3. Project Phases & Timeline
-4. Client Collaboration & Milestones
-5. Quality Assurance & Launch Guarantee`,
-            },
-          ],
-        }),
-      });
-
-      if (response.ok) {
-        const json = await response.json();
-        aiText = json.content?.[0]?.text || "";
-      }
-    } catch (err: any) {
-      console.warn("Anthropic API error, falling back to built-in generator:", err.message);
-    }
-  }
+  // Claude writes the wording when an API key is set; otherwise (or if the call fails) the built-in
+  // template is used, and the page says so.
+  const written = await writeProposalWithClaude(params.clientName, params.projectDescription);
+  let aiText = written.html;
 
   if (!aiText) {
     // High-quality agency proposal template with strict separation of wording from fixed price items
@@ -145,7 +144,7 @@ Format your response with the following sections in clean HTML:
       accountId: params.accountId,
       prompt: params.projectDescription,
       response: finalHtml,
-      tokensUsed: 450,
+      tokensUsed: written.tokens,
     },
   });
 
@@ -153,6 +152,7 @@ Format your response with the following sections in clean HTML:
     contentHtml: sanitizeHtml(finalHtml),
     pricingItems: params.pricingItems,
     totalCents,
+    source: written.source,
     generationsRemaining: MONTHLY_LIMIT - (countThisMonth + 1),
   };
 }
@@ -211,7 +211,7 @@ export async function sendProposal(
     );
   }
 
-  return prisma.$transaction(async (tx: any) => {
+  return transactionThenEmails(async (tx, queueEmail) => {
     const proposal = await tx.proposal.findFirst({
       where: { id: proposalId, accountId },
       include: {
@@ -286,7 +286,7 @@ export async function sendProposal(
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     const proposalLink = `${appUrl}/proposal/${rawToken}`;
 
-    await queueNotification({
+    queueEmail({
       accountId,
       type: "PROPOSAL_SENT",
       recipientEmail: proposal.client.email,
@@ -327,7 +327,7 @@ export async function signProposal(params: {
 }) {
   const tokenHash = hashToken(params.rawToken);
 
-  return prisma.$transaction(async (tx: any) => {
+  return transactionThenEmails(async (tx, queueEmail) => {
     // 1. Fetch proposal and acquire lock
     const proposal = await tx.proposal.findFirst({
       where: { tokenHash },
@@ -409,7 +409,7 @@ export async function signProposal(params: {
     const signedLink = `${appUrl}/proposal/${params.rawToken}`;
 
     // Queue email to Client
-    await queueNotification({
+    queueEmail({
       accountId: proposal.accountId,
       type: "PROPOSAL_SIGNED",
       recipientEmail: params.signerEmail,
@@ -434,7 +434,7 @@ export async function signProposal(params: {
     });
 
     if (adminUser?.email) {
-      await queueNotification({
+      queueEmail({
         accountId: proposal.accountId,
         type: "PROPOSAL_SIGNED",
         recipientEmail: adminUser.email,
@@ -463,7 +463,7 @@ export async function signProposal(params: {
 export async function declineProposal(rawToken: string, reason?: string) {
   const tokenHash = hashToken(rawToken);
 
-  return prisma.$transaction(async (tx: any) => {
+  return transactionThenEmails(async (tx, queueEmail) => {
     const proposal = await tx.proposal.findFirst({
       where: { tokenHash },
       include: {
@@ -503,7 +503,7 @@ export async function declineProposal(rawToken: string, reason?: string) {
 
     if (adminUser?.email) {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-      await queueNotification({
+      queueEmail({
         accountId: proposal.accountId,
         type: "PROPOSAL_DECLINED",
         recipientEmail: adminUser.email,

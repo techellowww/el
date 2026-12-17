@@ -4,10 +4,19 @@ import React, { useEffect, useState } from "react";
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
 import { ListFilters } from "@/components/ui/ListFilters";
-import { matchesSearch } from "@/lib/utils";
+import { matchesSearch, todayLocalDate } from "@/lib/utils";
 import { EditEventModal } from "@/components/forms/EditEventModal";
 import { useAuthStore } from "@/lib/store";
 import { TimePicker12h } from "@/components/ui/TimePicker12h";
+import {
+  endTimeAfter,
+  keepEndAfterStart,
+  keepStartAhead,
+  newMeetingTimes,
+  startHasPassed,
+  startTimeAfter,
+  type MeetingTimes,
+} from "@/lib/meetingTimes";
 import { cachedFetch, invalidateApiCache } from "@/lib/apiCache";
 import { toast } from "@/lib/toast";
 import {
@@ -47,7 +56,26 @@ export default function CalendarPage() {
   const [startDate, setStartDate] = useState("");
   const [startTime, setStartTime] = useState("10:00");
   const [endDate, setEndDate] = useState("");
+  // The end date follows the start date until the person picks one; only a picked end date limits the start
+  const [endDatePicked, setEndDatePicked] = useState(false);
   const [endTime, setEndTime] = useState("11:00");
+  // Until the person picks an end time, it stays one hour after the start
+  const [endTimePicked, setEndTimePicked] = useState(false);
+  const times: MeetingTimes = { startDate, startTime, endDate, endTime };
+  const applyTimes = (change: Partial<MeetingTimes>) => {
+    const next = keepEndAfterStart({ ...times, ...change });
+    setStartDate(next.startDate);
+    setStartTime(next.startTime);
+    setEndDate(next.endDate);
+    setEndTime(next.endTime);
+  };
+  const changeStart = (change: Partial<MeetingTimes>) => {
+    const next = keepStartAhead({ ...times, ...change });
+    if (!endDatePicked || !next.endDate) next.endDate = next.startDate;
+    // An end equal to the start is always replaced by one hour later
+    if (!endTimePicked && next.endDate === next.startDate) next.endTime = next.startTime;
+    applyTimes(next);
+  };
   const [locationUrl, setLocationUrl] = useState("");
   const [clientId, setClientId] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -57,18 +85,25 @@ export default function CalendarPage() {
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
   const [guestEmails, setGuestEmails] = useState("");
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [clientFilter, setClientFilter] = useState("ALL");
+  // The meeting just created: its page is opened and its card is outlined for a few seconds
+  const [newEventId, setNewEventId] = useState<string | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const resetForm = () => {
-    const today = new Date().toISOString().split("T")[0];
+    const initial = newMeetingTimes();
     setTitle("");
     setDescription("");
-    setStartDate(today);
-    setStartTime("10:00");
-    setEndDate(today);
-    setEndTime("11:00");
+    setStartDate(initial.startDate);
+    setStartTime(initial.startTime);
+    setEndDate(initial.endDate);
+    setEndDatePicked(false);
+    setEndTime(initial.endTime);
+    setEndTimePicked(false);
     setLocationUrl("");
     setClientId("");
     setProjectId("");
@@ -154,6 +189,15 @@ export default function CalendarPage() {
     // Requirement: Assigned user / employee creates meeting -> Project is required
     if (!isAdmin && !projectId) {
       setErrorMsg("Project selection is mandatory when creating a meeting.");
+      return;
+    }
+
+    if (`${endDate}T${endTime}` <= `${startDate}T${startTime}`) {
+      setErrorMsg("The end time must be after the start time.");
+      return;
+    }
+    if (startHasPassed(new Date(`${startDate}T${startTime}:00`))) {
+      setErrorMsg("This start time has already passed. Choose a later time.");
       return;
     }
 
@@ -243,7 +287,7 @@ export default function CalendarPage() {
       handleCloseModal();
       if (failedCount > 0 && sentCount === 0) {
         const firstErr = data.invitationResults.failed[0]?.error || "Delivery failed";
-        setErrorMsg(`Meeting scheduled, but invitation emails failed: ${firstErr}`);
+        toast.error(`Meeting scheduled, but invitation emails failed: ${firstErr}`);
       } else if (failedCount > 0) {
         setSuccessMsg(`Meeting scheduled! Sent to ${sentCount} attendee(s), ${failedCount} failed.`);
         setTimeout(() => setSuccessMsg(null), 5000);
@@ -254,6 +298,11 @@ export default function CalendarPage() {
         setSuccessMsg("Event scheduled successfully!");
         setTimeout(() => setSuccessMsg(null), 4000);
       }
+      // Bring the new meeting into view, whatever list, search or page was open
+      setShowPast(false);
+      setSearchQuery("");
+      setClientFilter("ALL");
+      setNewEventId(data.event?.id || null);
       invalidateApiCache();
       fetchEvents(true);
     } catch (err: any) {
@@ -293,8 +342,6 @@ export default function CalendarPage() {
     .filter((e) => new Date(e.endTime).getTime() < nowMs)
     .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [clientFilter, setClientFilter] = useState("ALL");
   const listedEvents = showPast ? pastEvents : upcomingEvents;
   const filteredEvents = listedEvents.filter(
     (e) =>
@@ -302,6 +349,15 @@ export default function CalendarPage() {
       matchesSearch(searchQuery, e.title, e.description, e.client?.name, e.project?.name)
   );
   const pager = usePagination(filteredEvents, 10, `${showPast}|${searchQuery}|${clientFilter}`);
+  const newEventIndex = newEventId ? filteredEvents.findIndex((e) => e.id === newEventId) : -1;
+  useEffect(() => {
+    if (newEventIndex < 0) return;
+    pager.setPage(Math.floor(newEventIndex / 10) + 1);
+    const timer = setTimeout(() => setNewEventId(null), 5000);
+    return () => clearTimeout(timer);
+    // Only when the meeting appears: the pager is a new object on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newEventIndex]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -409,7 +465,7 @@ export default function CalendarPage() {
               return (
                 <div
                   key={event.id}
-                  className={`p-5 rounded-2xl bg-white border border-border shadow-xs space-y-3 relative overflow-hidden transition ${
+                  className={`p-5 rounded-2xl bg-white border border-border shadow-xs space-y-3 relative overflow-hidden transition ${event.id === newEventId ? "ring-2 ring-primary" : ""} ${
                     isPast ? "opacity-75" : "hover:border-slate-300"
                   }`}
                 >
@@ -459,6 +515,7 @@ export default function CalendarPage() {
                       <span>
                         {start.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} •{" "}
                         {start.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })} -{" "}
+                        {start.toDateString() !== end.toDateString() && `${end.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} • `}
                         {end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })}
                       </span>
                     </div>
@@ -588,11 +645,11 @@ export default function CalendarPage() {
                   <label className="block text-xs font-medium text-text-secondary mb-1">Start Date & Time *</label>
                   <input
                     type="date"
+                    data-testid="event-start-date"
                     value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
-                      if (!endDate) setEndDate(e.target.value);
-                    }}
+                    min={todayLocalDate()}
+                    max={(endDatePicked && endDate) || undefined}
+                    onChange={(e) => changeStart({ startDate: e.target.value })}
                     onClick={(e) => {
                       try {
                         e.currentTarget.showPicker();
@@ -604,7 +661,9 @@ export default function CalendarPage() {
                   <div className="flex items-center">
                     <TimePicker12h
                       value={startTime}
-                      onChange={setStartTime}
+                      onChange={(startTime) => changeStart({ startTime })}
+                      after={startTimeAfter(times)}
+                      id="event-start-time"
                       size="sm"
                     />
                   </div>
@@ -614,8 +673,13 @@ export default function CalendarPage() {
                   <label className="block text-xs font-medium text-text-secondary mb-1">End Date & Time *</label>
                   <input
                     type="date"
+                    data-testid="event-end-date"
                     value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    min={startDate || todayLocalDate()}
+                    onChange={(e) => {
+                      applyTimes({ endDate: e.target.value });
+                      setEndDatePicked(Boolean(e.target.value));
+                    }}
                     onClick={(e) => {
                       try {
                         e.currentTarget.showPicker();
@@ -627,7 +691,12 @@ export default function CalendarPage() {
                   <div className="flex items-center">
                     <TimePicker12h
                       value={endTime}
-                      onChange={setEndTime}
+                      onChange={(value) => {
+                        setEndTime(value);
+                        setEndTimePicked(true);
+                      }}
+                      after={endTimeAfter(times)}
+                      id="event-end-time"
                       size="sm"
                     />
                   </div>

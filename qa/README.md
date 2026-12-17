@@ -15,20 +15,22 @@ node prep.js                          # turn scheduled emails off in the copy
 node setpw.js                         # known test passwords in the copy (writes results/qa_users.json)
 cd ../../frontend && npx next build && npx next start -p 3100 &      # app on the copy
 cd ../qa/api && PORT=5101 CHAT_SERVER_PORT=5101 node chat-only-server.js &   # chat server on the copy
-cd ../.. && bash qa/run-api.sh        # 18 API suites
-bash qa/run-ui.sh                     # 11 browser suites (Playwright with installed Chrome)
+cd ../.. && bash qa/run-api.sh        # 19 API suites
+bash qa/run-ui.sh                     # 18 browser suites (Playwright with installed Chrome)
 ```
 
 Afterwards: stop both servers, `node qa/api/clone.js drop`, and rebuild `frontend` normally (`npx next build`)
 so `.next` is not left pointing at the copy.
 
 Run one suite: `bash qa/run-api.sh timer` or `bash qa/run-ui.sh timerui`.
+`docui`, `optionsui` and `caltimeui` also run in the installed Firefox: `QA_BROWSER=firefox bash qa/run-ui.sh docui optionsui caltimeui`.
 Logs, JSON results and screenshots go to `qa/results/` (not committed).
 
 ## Order matters
 
 `crud` deletes seeded records and `access` deletes `proj-bakery-portal`, so they run after the suites that use them
-(`run-api.sh` already orders them). Start from a fresh copy for a full run.
+(`run-api.sh` already orders them). Start from a fresh copy for a full run, and
+restart the app on 3100 after replacing the copy: its open connections to the old one no longer work.
 
 ## What each suite covers
 
@@ -46,8 +48,14 @@ Logs, JSON results and screenshots go to `qa/results/` (not committed).
 | `features` | Client portal, attachments, rate limits, meetings and their emails, proposal PDFs, invoice numbering |
 | `meeting`, `chatperf`, `socketconv`, `chatfull` | Meeting invites, chat speed, live chat rules |
 | `gaps` | Invoice maths and validation, payments, double billing, reports and mail log per company, manual time, screenshots, alerts, settings, office timings, profile and password, injection |
+| `slowdb` | Sending invoices and proposals over a slow database, AI proposal drafts (fake AI server; starts its own app on 3101) |
 | `crud` | Create, read, update and delete in every module for Admin, Employee and another company |
 | UI `e2e_admin`, `e2e_emp`, `e2e_proposal` | Main flows through the real pages |
 | UI `calui3`, `switchui`, `chatui`, `subui` | Calendar, two-browser sign-in, live chat, sub tasks |
 | UI `timerui` | Screen-share rules, refresh, tab close, failed stop, inactivity 10 + 5 minutes |
+| UI `dateui` | Date fields: no past dates when planning, start never after end, history filters stop at today |
+| UI `caltimeui` | Meeting times: the end follows the start, earlier end times are disabled, create / edit / delete for Admin and Employee |
+| UI `mailui` | Mail page layout, report preview and its link to the Time Sheet |
+| UI `docui` | Invoice quantities and prices, editing drafts, the proposal text editor, AI draft after a dropped connection |
+| UI `optionsui` | Every button and option of Invoices and Proposals: CRUD, validation, links, filters, paging, bulk delete, editor tools, client signing and declining |
 | UI `dashui`, `xssui`, `sweep` | Dashboard figures against the database, HTML in names, every page at 3 screen sizes |

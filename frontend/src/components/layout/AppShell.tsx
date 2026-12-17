@@ -153,6 +153,7 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
   const logout = useAuthStore((s) => s.logout);
 
   const activeTimer = useTimerStore((s) => s.activeTimer);
+  const timerLoaded = useTimerStore((s) => s.timerLoaded);
   const screenshotSetting = useTimerStore((s) => s.screenshotSetting);
   const syncActiveTimer = useTimerStore((s) => s.syncActiveTimer);
   const stopTimer = useTimerStore((s) => s.stopTimer);
@@ -578,7 +579,17 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
     const syncInterval = setInterval(() => {
       syncActiveTimer();
     }, 30000);
-    return () => clearInterval(syncInterval);
+    // Also when the person comes back to this window, so a timer started or stopped on another device shows at once
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') syncActiveTimer();
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearInterval(syncInterval);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
   }, [user, syncActiveTimer]);
 
   const playIdleChime = () => {
@@ -1153,6 +1164,11 @@ function ShellRoot({ children }: { children: React.ReactNode }) {
                     Running on another device. Stop it from there.
                   </p>
                 )}
+              </div>
+            ) : !timerLoaded ? (
+              <div data-testid="sidebar-timer-checking" className="p-2.5 rounded-xl bg-navy-surface border border-slate-700/80 text-xs text-slate-400 flex items-center gap-2.5">
+                <div className="w-2 h-2 rounded-full bg-slate-500 shrink-0 animate-pulse"></div>
+                <span className="flex-1 truncate">Checking timer...</span>
               </div>
             ) : (
               <div className="p-2.5 rounded-xl bg-navy-surface border border-slate-700/80 text-xs text-slate-400 flex items-center gap-2.5">

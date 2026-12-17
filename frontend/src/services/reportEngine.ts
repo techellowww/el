@@ -19,7 +19,7 @@ export async function getCustomReport(opts: { accountId: string; startDate: Date
       isRunning: false,
     },
     include: {
-      user: { select: { id: true, name: true, email: true } },
+      user: { select: { id: true, name: true, email: true, employeeId: true } },
       project: { select: { id: true, name: true } },
       client: { select: { id: true, name: true } },
     },
@@ -37,16 +37,17 @@ export async function getCustomReport(opts: { accountId: string; startDate: Date
   const outsideHoursSeconds = overtimeEntries.reduce((acc: number, e: any) => acc + (e.durationSeconds || 0), 0);
 
   // Group by employee
-  const employeeMap = new Map<string, { name: string; email: string; totalSeconds: number; entries: number }>();
+  const employeeMap = new Map<string, { name: string; email: string; employeeId: string | null; totalSeconds: number; outsideSeconds: number; entries: number }>();
   for (const e of entries) {
     const key = e.userId;
     const name = e.user?.name || 'Unknown';
     const email = e.user?.email || '';
     if (!employeeMap.has(key)) {
-      employeeMap.set(key, { name, email, totalSeconds: 0, entries: 0 });
+      employeeMap.set(key, { name, email, employeeId: e.user?.employeeId || null, totalSeconds: 0, outsideSeconds: 0, entries: 0 });
     }
     const emp = employeeMap.get(key)!;
     emp.totalSeconds += e.durationSeconds || 0;
+    if (e.description && /\[overtime\]/i.test(e.description)) emp.outsideSeconds += e.durationSeconds || 0;
     emp.entries += 1;
   }
 
@@ -54,8 +55,11 @@ export async function getCustomReport(opts: { accountId: string; startDate: Date
     userId,
     name: data.name,
     email: data.email,
+    employeeId: data.employeeId,
     totalSeconds: data.totalSeconds,
     totalHoursFormatted: formatDurationHours(data.totalSeconds),
+    regularHoursFormatted: formatDurationHours(data.totalSeconds - data.outsideSeconds),
+    outsideHoursFormatted: formatDurationHours(data.outsideSeconds),
     entries: data.entries,
   }));
 
@@ -82,3 +86,6 @@ export async function getCustomReport(opts: { accountId: string; startDate: Date
     dailyBreakdown,
   };
 }
+
+/** The report's lists, as the Mail page receives them. Use these types there so the two cannot drift apart. */
+export type CustomReport = Awaited<ReturnType<typeof getCustomReport>>;

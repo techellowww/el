@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/api";
+import { actionErrorMessage, requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { createDraftProposal, generateAiProposalDraft, deleteProposals } from "@/services/proposalService";
+
+// AI drafting can take most of a minute
+export const maxDuration = 60;
 
 // GET /api/proposals (Admin only)
 export async function GET(request: Request) {
@@ -96,7 +99,7 @@ export async function POST(request: Request) {
     console.error("Create proposal error:", err);
     const notFound = /^(Client|Project) not found/.test(err?.message || "");
     return NextResponse.json(
-      { error: err.message || "Failed to create proposal" },
+      { error: actionErrorMessage(err, "Failed to create proposal") },
       { status: notFound ? 404 : 400 }
     );
   }
@@ -120,7 +123,7 @@ export async function DELETE(request: Request) {
   } catch (err: any) {
     console.error("Bulk delete proposals error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to delete proposals" },
+      { error: actionErrorMessage(err, "Failed to delete proposals") },
       { status: 400 }
     );
   }
