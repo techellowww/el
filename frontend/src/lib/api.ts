@@ -34,6 +34,8 @@ export function errorResponse(
   error: any,
   { notFound, fallback = "Server error", label }: { notFound?: string; fallback?: string; label?: string } = {}
 ) {
+  // Input the sender got wrong (see lib/validation): 400, or 409 for a duplicate
+  if (error?.name === "InputError") return jsonError(error.message, error.status || 400);
   const status = error?.statusCode ?? error?.status;
   if (status === 404 || error?.name === "NotFoundError") return jsonError(notFound || error?.message || "Not found", 404);
   if (status === 403 || error?.name === "ForbiddenError") return jsonError(error?.message || "Forbidden", 403);

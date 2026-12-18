@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { requireSession } from "@/lib/api";
 import { generateToken, setAuthCookie, verifyPassword, hashPassword } from '@/lib/auth/requestAuth';
 import { logAuditEvent } from '@/services/audit';
+import { passwordProblem } from '@/lib/validation';
+import { invalidateSessionCache } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,12 +139,8 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
-      if (typeof newPassword !== 'string' || newPassword.trim().length < 6) {
-        return NextResponse.json(
-          { error: 'New password must be at least 6 characters long.' },
-          { status: 400 }
-        );
-      }
+      const weak = passwordProblem(typeof newPassword === 'string' ? newPassword.trim() : newPassword);
+      if (weak) return NextResponse.json({ error: weak }, { status: 400 });
       const isMatch = await verifyPassword(currentPassword, currentUser.passwordHash);
       if (!isMatch) {
         return NextResponse.json(
@@ -284,7 +282,9 @@ export async function PATCH(request: Request) {
             currency: updatedUser.account.currency,
           }
         : undefined,
-    });
+    }, updatedPasswordHash || currentUser.passwordHash);
+    // Sessions in other browsers were signed in with the old password: they end now (see lib/auth/session.ts)
+    if (updatedPasswordHash) invalidateSessionCache(updatedUser.id);
 
     try {
       await logAuditEvent({

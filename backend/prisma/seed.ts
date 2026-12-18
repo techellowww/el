@@ -8,6 +8,10 @@ function hashToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 
+/**
+ * Demo data for a new database. Render runs this on every deploy, so it must never overwrite real data:
+ * every upsert below only creates a record that is missing.
+ */
 async function main() {
   console.log("🌱 Starting ClientHub Phase 0 & Phase 1 database seeding...");
 
@@ -17,7 +21,7 @@ async function main() {
   // 2. Account Alpha
   const accountAlpha = await prisma.account.upsert({
     where: { id: "account-alpha" },
-    update: { name: "Acme Digital Agency", currency: "USD" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "account-alpha",
       name: "Acme Digital Agency",
@@ -34,7 +38,7 @@ async function main() {
         email: "admin@clienthub.local",
       },
     },
-    update: { passwordHash, role: "ADMIN", isActive: true },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "user-admin-alpha",
       accountId: accountAlpha.id,
@@ -54,7 +58,7 @@ async function main() {
         email: "employee@clienthub.local",
       },
     },
-    update: { passwordHash, role: "EMPLOYEE", isActive: true },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "user-employee-alpha",
       accountId: accountAlpha.id,
@@ -70,12 +74,7 @@ async function main() {
   const rawTokenClient1 = "ch_token_brightbakery_live_token_2026";
   const client1 = await prisma.client.upsert({
     where: { id: "client-bright-bakery" },
-    update: {
-      name: "Bright Bakery",
-      company: "Bright Bakery Co.",
-      email: "orders@brightbakery.com",
-      portalTokenHash: hashToken(rawTokenClient1),
-    },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "client-bright-bakery",
       accountId: accountAlpha.id,
@@ -97,7 +96,7 @@ async function main() {
         userId: employeeUser.id,
       },
     },
-    update: {},
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       accountId: accountAlpha.id,
       clientId: client1.id,
@@ -109,12 +108,7 @@ async function main() {
   const rawTokenClient2 = "ch_token_apexlogistics_live_token_2026";
   const client2 = await prisma.client.upsert({
     where: { id: "client-apex-logistics" },
-    update: {
-      name: "Apex Logistics",
-      company: "Apex Global Freight LLC",
-      email: "dispatch@apexlogistics.com",
-      portalTokenHash: hashToken(rawTokenClient2),
-    },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "client-apex-logistics",
       accountId: accountAlpha.id,
@@ -131,7 +125,7 @@ async function main() {
   // 7. Projects for Client 1 (Bright Bakery)
   const project1 = await prisma.project.upsert({
     where: { id: "proj-bakery-redesign" },
-    update: { stage: "IN_PROGRESS" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "proj-bakery-redesign",
       accountId: accountAlpha.id,
@@ -146,7 +140,7 @@ async function main() {
 
   const project2 = await prisma.project.upsert({
     where: { id: "proj-bakery-portal" },
-    update: { stage: "AWAITING_REVIEW", stagingUrl: "https://staging.brightbakery.com" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "proj-bakery-portal",
       accountId: accountAlpha.id,
@@ -186,7 +180,7 @@ async function main() {
   // Project for Client 2 (Apex Logistics)
   await prisma.project.upsert({
     where: { id: "proj-apex-fleet" },
-    update: { stage: "DISCOVERY" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "proj-apex-fleet",
       accountId: accountAlpha.id,
@@ -231,7 +225,7 @@ async function main() {
   const rawTokenProposal = "ch_prop_seed_bakery_redesign_2026";
   const proposal1 = await prisma.proposal.upsert({
     where: { id: "prop-bakery-ecommerce" },
-    update: { status: "SENT" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "prop-bakery-ecommerce",
       accountId: accountAlpha.id,
@@ -271,7 +265,7 @@ async function main() {
   const rawTokenInvoice = "ch_inv_seed_bakery_invoice_2026";
   const invoice1 = await prisma.invoice.upsert({
     where: { id: "inv-bakery-sprint-1" },
-    update: { status: "SENT" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "inv-bakery-sprint-1",
       accountId: accountAlpha.id,
@@ -313,7 +307,7 @@ async function main() {
   // 11. Sample Calendar Meeting
   const event1 = await prisma.event.upsert({
     where: { id: "evt-sprint-review" },
-    update: {},
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "evt-sprint-review",
       accountId: accountAlpha.id,
@@ -348,7 +342,7 @@ async function main() {
   // 12. Account Beta for Multi-Tenant Boundary Isolation
   const accountBeta = await prisma.account.upsert({
     where: { id: "account-beta" },
-    update: { name: "Beta Creative Studio", currency: "EUR" },
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "account-beta",
       name: "Beta Creative Studio",
@@ -358,7 +352,7 @@ async function main() {
 
   const clientBeta = await prisma.client.upsert({
     where: { id: "client-beta-target" },
-    update: {},
+    update: {}, // the seed only adds missing records; it never changes existing ones (passwords, client links, stages)
     create: {
       id: "client-beta-target",
       accountId: accountBeta.id,

@@ -1,17 +1,22 @@
 import { cookies } from "next/headers";
-import { verifySession, SessionPayload } from "./token";
+import { passwordFingerprint, verifySession, SessionPayload } from "./token";
 import { prisma } from "../prisma";
 
 export const SESSION_COOKIE_NAME = "ch_session";
 
-// Short-lived cache so every API call does not hit the users table; deactivation/role changes apply within 15s.
+// Short-lived cache per session so every API call does not hit the database; deactivation, role and password
+// changes and signing out apply within 15s on other server instances (at once on this one).
 const SESSION_CACHE_TTL_MS = 15000;
-const sessionUserCache = new Map<string, { payload: SessionPayload | null; at: number }>();
+const sessionUserCache = new Map<string, { userId: string; payload: SessionPayload | null; at: number }>();
 
 export function invalidateSessionCache(userId?: string) {
-  if (userId) sessionUserCache.delete(userId);
-  else sessionUserCache.clear();
+  if (!userId) return sessionUserCache.clear();
+  for (const [token, entry] of sessionUserCache) if (entry.userId === userId) sessionUserCache.delete(token);
 }
+
+/** Session ids that were signed out are recorded in the audit log (action LOGOUT, entity SESSION). */
+export const SIGNED_OUT_ACTION = "LOGOUT";
+export const SESSION_ENTITY = "SESSION";
 
 /**
  * Account, role and active status always come from the database, never from the token alone,
@@ -21,28 +26,41 @@ async function resolveAgainstDatabase(token: string): Promise<SessionPayload | n
   const verified = verifySession(token);
   if (!verified?.userId) return null;
 
-  const cached = sessionUserCache.get(verified.userId);
+  const cached = sessionUserCache.get(token);
   if (cached && Date.now() - cached.at < SESSION_CACHE_TTL_MS) {
     return cached.payload;
   }
+  if (sessionUserCache.size > 5000) sessionUserCache.clear();
 
-  const user = await prisma.user.findUnique({
-    where: { id: verified.userId },
-    select: { id: true, accountId: true, email: true, name: true, role: true, isActive: true },
-  });
+  const [user, signedOut] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: verified.userId },
+      select: { id: true, accountId: true, email: true, name: true, role: true, isActive: true, passwordHash: true },
+    }),
+    verified.jti
+      ? prisma.auditLog.findFirst({
+          where: { entityType: SESSION_ENTITY, entityId: verified.jti, action: SIGNED_OUT_ACTION },
+          select: { id: true },
+        })
+      : null,
+  ]);
+
+  // Signed in with a password that has since changed, or signed out: the session has ended
+  const passwordChanged = Boolean(user && verified.pv && verified.pv !== passwordFingerprint(user.passwordHash));
 
   const payload: SessionPayload | null =
-    user && user.isActive
+    user && user.isActive && !passwordChanged && !signedOut
       ? {
           userId: user.id,
           accountId: user.accountId,
           email: user.email,
           name: user.name,
           role: user.role as "ADMIN" | "EMPLOYEE",
+          jti: verified.jti,
         }
       : null;
 
-  sessionUserCache.set(verified.userId, { payload, at: Date.now() });
+  sessionUserCache.set(token, { userId: verified.userId, payload, at: Date.now() });
   return payload;
 }
 

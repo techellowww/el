@@ -1,3 +1,4 @@
+import { cleanNumber, cleanStage, cleanText, errorStatus, readJson } from "@/lib/validation";
 import { NextResponse } from 'next/server';
 import { requireSession } from "@/lib/api";
 import { requireProjectAccess } from '@/lib/auth/access';
@@ -53,20 +54,19 @@ export async function POST(
   }
 
   try {
-    const body = await request.json();
-    const { name, description, stage, budgetHours } = body;
-
-    if (!name || !name.trim()) {
-      return NextResponse.json({ error: 'Task name is required' }, { status: 400 });
-    }
+    const body = await readJson(request);
+    const name = cleanText(body.name, 'Task name', { required: true })!;
+    const description = cleanText(body.description, 'Description', { max: 5000 });
+    const stage = cleanStage(body.stage, 'Task stage');
+    const budgetHours = cleanNumber(body.budgetHours, 'Budget hours', { min: 0, max: 100000 });
 
     const created = await createSubProject({
       projectId,
       accountId: session.accountId,
-      name: name.trim(),
-      description: description?.trim() || null,
-      stage: stage?.trim() || 'IN_PROGRESS',
-      budgetHours: budgetHours !== undefined && budgetHours !== null ? Number(budgetHours) : null,
+      name,
+      description,
+      stage: stage || 'IN_PROGRESS',
+      budgetHours,
     });
 
     await prisma.auditLog.create({
@@ -87,10 +87,8 @@ export async function POST(
 
     return NextResponse.json({ subProject: created }, { status: 201 });
   } catch (err: any) {
-    console.error('Error creating task:', err);
-    return NextResponse.json(
-      { error: err?.message || 'Failed to create task' },
-      { status: 500 }
-    );
+    const { status, error } = errorStatus(err, 'Failed to create task');
+    if (status >= 500) console.error('Error creating task:', err);
+    return NextResponse.json({ error }, { status });
   }
 }

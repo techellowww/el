@@ -29,12 +29,28 @@ function resolveDatabaseUrl(): string | null {
   return url && url.trim() ? url.trim() : null;
 }
 
+/**
+ * Fingerprint of a password hash, stored in each session. Changing the password changes it, so every session
+ * that was signed in with the old password stops working.
+ */
+export function passwordFingerprint(passwordHash: string): string {
+  return crypto.createHash("sha256").update("session-pw:" + passwordHash).digest("hex").slice(0, 16);
+}
+
+/** Claims that tie a new session to the current password and give it its own id (so signing out can end it). */
+export function sessionClaims(passwordHash: string) {
+  return { pv: passwordFingerprint(passwordHash), jti: generateSecureToken(12) };
+}
+
 export interface SessionPayload {
   userId: string;
   accountId: string;
   email: string;
   name: string;
   role: "ADMIN" | "EMPLOYEE";
+  /** Password fingerprint and session id (sessions made before these existed have neither) */
+  pv?: string;
+  jti?: string;
 }
 
 /** Session lifetime matches the session cookie lifetime (7 days). */
@@ -85,6 +101,8 @@ export function verifySession(token: string): SessionPayload | null {
       email: decoded.email,
       name: decoded.name,
       role: decoded.role,
+      pv: typeof decoded.pv === "string" ? decoded.pv : undefined,
+      jti: typeof decoded.jti === "string" ? decoded.jti : undefined,
     };
   } catch {
     return null;

@@ -165,7 +165,7 @@ const iso = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.get
     const r = row(num), n = [await r.getByTitle("Void Invoice").count(), await r.getByTitle("Edit draft invoice").count(), await r.getByTitle("Delete draft invoice").count(), await r.getByRole("button", { name: /Mark Paid/ }).count()];
     return n.join() === "0,0,0,0" || n;
   });
-  const te = await p.timeEntry.create({ data: { accountId, userId: "user-employee-alpha", projectId: proj.id, clientId: client.id, description: TAG + " time", startedAt: new Date(2024, 5, 3, 10), stoppedAt: new Date(2024, 5, 3, 10, 16, 12), durationSeconds: 972 } });
+  const te = await p.timeEntry.create({ data: { accountId, userId: "user-employee-alpha", projectId: proj.id, clientId: client.id, description: "[Overtime] " + TAG + " time [Auto-stopped: 15 minutes of inactivity - no keyboard or mouse movement]", startedAt: new Date(2024, 5, 3, 10), stoppedAt: new Date(2024, 5, 3, 10, 16, 12), durationSeconds: 972 } });
   const fromTime = async () => {
     m = await newInv(); await m.locator("select").nth(0).selectOption(client.id); await m.locator("select").nth(1).selectOption(proj.id); await wait(1200);
     const pull = m.getByRole("button", { name: "Pull Time Entries" });
@@ -173,9 +173,9 @@ const iso = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.get
     await pull.click(); await trash(m).first().click(); await save(m); await wait();
     return true;
   };
-  await step("I17", "Invoice from time uses the project's rate; sending locks the time", async () => {
+  await step("I17", "Invoice from time uses the project's rate, keeps the app's internal notes off the client's invoice, and sending locks the time", async () => {
     await fromTime(); let i = await last();
-    const ok = i.items.length === 1 && i.items[0].quantity === 0.27 && i.items[0].unitPriceCents === 9550 && i.totalCents === 2579;
+    const ok = i.items.length === 1 && !/Auto-stopped|Overtime/.test(i.items[0].description) && i.items[0].description.includes(TAG + " time") && i.items[0].quantity === 0.27 && i.items[0].unitPriceCents === 9550 && i.totalCents === 2579;
     await row(TAG).getByRole("button", { name: "Send" }).click(); await wait(2500);
     const e = await p.timeEntry.findUnique({ where: { id: te.id } });
     return (ok && e.isLocked && e.invoiceId === i.id) || { i, e };

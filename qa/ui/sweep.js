@@ -5,7 +5,10 @@ const fs = require("fs");
 const B = "http://localhost:3100", OUT = __dirname + "/../results/sweep/";
 fs.mkdirSync(OUT, { recursive: true });
 const PAGES = ["/dashboard", "/projects", "/clients", "/employees", "/calendar", "/time-sheet", "/screenshot", "/invoices", "/proposals", "/mail", "/office-timings", "/settings"];
-const VIEWS = [[1366, 900, "desk"], [768, 1024, "tab"], [375, 800, "phone"]];
+// SWEEP_VIEWS=all: the ten sizes of the full audit; otherwise desktop, tablet and phone
+const VIEWS = process.env.SWEEP_VIEWS === "all"
+  ? [[320, 568, "phone"], [375, 667, "phone"], [390, 844, "phone"], [430, 932, "phone"], [768, 1024, "tab"], [1024, 768, "tab"], [1280, 720, "desk"], [1366, 768, "desk"], [1440, 900, "desk"], [1920, 1080, "desk"]].map(([w, h, k]) => [w, h, `${k}${w}`])
+  : [[1366, 900, "desk"], [768, 1024, "tab"], [375, 800, "phone"]];
 const ONLY = process.argv[2];
 
 const checks = () => {
@@ -46,7 +49,7 @@ const checks = () => {
       await pg.waitForTimeout(800);
       const landed = pg.url().replace(B, "");
       const issues = await pg.evaluate(checks);
-      if (vn === "phone" || vn === "desk") await pg.screenshot({ path: OUT + who + "-" + vn + p.replace(/\//g, "_") + ".png", fullPage: true });
+      if (/^(phone|desk)/.test(vn)) await pg.screenshot({ path: OUT + who + "-" + vn + p.replace(/\//g, "_") + ".png", fullPage: true });
       // open each "New / Add / Create" button and check the modal fits
       const btns = await pg.getByRole("button", { name: /^(\+\s*)?(New|Add|Create|Log|Upload|Schedule)\b/i }).all();
       const modal = [];

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/api";
 import { requireProjectAccess } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
+import { cleanText, errorStatus, readJson } from "@/lib/validation";
 
 export async function POST(
   request: Request,
@@ -27,14 +28,15 @@ export async function POST(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  const body = await request.json();
-  const { title, body: updateBody, notifyClient } = body;
-
-  if (!title || !updateBody) {
-    return NextResponse.json(
-      { error: "Title and update body are required" },
-      { status: 400 }
-    );
+  let title: string, updateBody: string, notifyClient: unknown;
+  try {
+    const body = await readJson(request);
+    title = cleanText(body.title, "Title", { required: true })!;
+    updateBody = cleanText(body.body, "Update", { max: 10000, required: true })!;
+    notifyClient = body.notifyClient;
+  } catch (err: any) {
+    const { status, error } = errorStatus(err, "Could not post the update.");
+    return NextResponse.json({ error }, { status });
   }
 
   const statusUpdate = await prisma.statusUpdate.create({

@@ -4,6 +4,7 @@ import { getAccessibleClients } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
 import { generateSecureToken, hashToken } from "@/lib/auth/token";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
+import { cleanEmail, cleanPhone, cleanText, errorStatus, InputError, readJson } from "@/lib/validation";
 
 export function extractClientChatLink(c: any): string | null {
   if (c?.chatLink) return c.chatLink;
@@ -35,8 +36,13 @@ export async function POST(request: Request) {
   if (session instanceof NextResponse) return session;
 
   try {
-    const body = await request.json();
-    const { name, company, email, phone, notes, chatLink, assignedUserIds } = body;
+    const body = await readJson(request);
+    const { chatLink, assignedUserIds } = body;
+    const name = cleanText(body.name, "Client name", { required: true });
+    const email = cleanEmail(body.email, "Client email");
+    const company = cleanText(body.company, "Company");
+    const phone = cleanPhone(body.phone);
+    const notes = cleanText(body.notes, "Notes", { max: 5000 });
 
     if (company === GENERAL_TEAM_COMPANY) {
       return NextResponse.json(
@@ -45,12 +51,11 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!name || !email) {
-      return NextResponse.json(
-        { error: "Client name and email are required" },
-        { status: 400 }
-      );
-    }
+    // Only staff of this account can be assigned
+    const requestedUsers = Array.isArray(assignedUserIds) ? assignedUserIds.filter((u: unknown): u is string => typeof u === "string") : [];
+    const allowedUserIds = requestedUsers.length
+      ? (await prisma.user.findMany({ where: { accountId: session.accountId, id: { in: requestedUsers } }, select: { id: true } })).map((u: any) => u.id)
+      : [];
 
     // Generate random 64-char private portal token and hash it
     const rawPortalToken = "ch_live_" + generateSecureToken(32);
@@ -62,7 +67,16 @@ export async function POST(request: Request) {
       storedNotes = storedNotes ? `${storedNotes}\n${linkTag}` : linkTag;
     }
 
-    const client = await prisma.client.create({
+    // One client per email address in an account. The lock makes several quick clicks wait for each other,
+    // so they cannot all pass the check before the first one is saved.
+    const client = await prisma.$transaction(async (tx: any) => {
+      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `client-email:${session.accountId}:${email}`);
+      const duplicate = await tx.client.findFirst({
+        where: { accountId: session.accountId, email: { equals: email, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (duplicate) throw new InputError("A client with this email already exists.", 409);
+      return tx.client.create({
       data: {
         accountId: session.accountId,
         name,
@@ -73,12 +87,10 @@ export async function POST(request: Request) {
         portalTokenHash: tokenHash,
         portalTokenExpiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000), // 180 days
         assignments: {
-          create: Array.isArray(assignedUserIds)
-            ? assignedUserIds.map((userId: string) => ({
-                accountId: session.accountId,
-                userId,
-              }))
-            : [],
+          create: allowedUserIds.map((userId: string) => ({
+            accountId: session.accountId,
+            userId,
+          })),
         },
       },
       include: {
@@ -88,6 +100,7 @@ export async function POST(request: Request) {
           },
         },
       },
+    });
     });
 
     if (chatLink && typeof chatLink === "string" && chatLink.trim()) {
@@ -122,10 +135,8 @@ export async function POST(request: Request) {
       portalUrl: `/portal/${rawPortalToken}`,
     });
   } catch (error: any) {
-    console.error("Create client error:", error);
-    return NextResponse.json(
-      { error: "Failed to create client" },
-      { status: 500 }
-    );
+    const { status, error: message } = errorStatus(error, "Failed to create client");
+    if (status >= 500) console.error("Create client error:", error);
+    return NextResponse.json({ error: message }, { status });
   }
 }

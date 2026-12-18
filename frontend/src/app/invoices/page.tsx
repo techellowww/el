@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { closeOnBackdropClick } from "@/lib/modalBackdrop";
 import { ListScroll, Pagination, usePagination } from "@/components/ui/Pagination";
-import { entryNotes, matchesSearch, todayLocalDate } from "@/lib/utils";
+import { clientFacingNotes, matchesSearch, todayLocalDate } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store";
 import { cachedFetch, invalidateApiCache, getCachedData } from "@/lib/apiCache";
 import {
@@ -165,7 +165,7 @@ export default function InvoicesPage() {
     const newItems: InvoiceItem[] = unbilledEntries.map((e) => {
       const hours = Math.round(((e.durationSeconds || 0) / 3600) * 100) / 100;
       return {
-        description: `${[e.subProject?.name, entryNotes(e)].filter(Boolean).join(": ") || "Project work"} (${new Date(e.startedAt).toLocaleDateString()})`,
+        description: `${[e.subProject?.name, clientFacingNotes(e)].filter(Boolean).join(": ") || "Project work"} (${new Date(e.startedAt).toLocaleDateString()})`,
         quantity: String(Math.max(0.1, hours)),
         price: String(hourlyRateCents / 100),
         timeEntryId: e.id,

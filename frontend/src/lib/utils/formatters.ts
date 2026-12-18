@@ -53,6 +53,18 @@ export function entryNotes(entry: { description?: string | null; subProject?: { 
   return entry.subProject ? text.replace(`[${entry.subProject.name}]`, "").replace(/ {2,}/g, " ").trim() : text;
 }
 
+/**
+ * Notes of a time entry as a client may see them (invoice lines): without the app's own tags such as
+ * "[Overtime]" or "[Auto-stopped: 15 minutes of inactivity ...]", which describe staff monitoring.
+ */
+export function clientFacingNotes(entry: { description?: string | null; subProject?: { name: string } | null }): string {
+  return entryNotes(entry)
+    .replace(/\[(Auto-stopped|Overtime)[^\]]*\]/gi, "")
+    .replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 /** Today in the person's own timezone ("YYYY-MM-DD"), for the min / max of date fields. */
 export function todayLocalDate(): string {
   return formatLocalDate(new Date());

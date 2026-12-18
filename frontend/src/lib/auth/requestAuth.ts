@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 import { prisma } from '../prisma';
-import { getJwtSecret, SESSION_TTL_SECONDS } from './token';
+import { getJwtSecret, SESSION_TTL_SECONDS, sessionClaims } from './token';
 import { getSessionUser, SESSION_COOKIE_NAME } from './session';
 
 export interface AuthUser {
@@ -37,8 +37,9 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return bcrypt.compare(password, hash);
 }
 
-export function generateToken(payload: AuthUser): string {
-  return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_TTL_SECONDS });
+/** A session for this user, tied to their current password hash (see sessionClaims). */
+export function generateToken(payload: AuthUser, passwordHash: string): string {
+  return jwt.sign({ ...payload, ...sessionClaims(passwordHash) }, getJwtSecret(), { expiresIn: SESSION_TTL_SECONDS });
 }
 
 /**

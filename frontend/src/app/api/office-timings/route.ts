@@ -29,16 +29,21 @@ export async function PUT(request: Request) {
     if (session.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }
-    const body = await request.json().catch(() => ({}));
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'The request is not valid. Refresh the page and try again.' }, { status: 400 });
+    }
 
+    // Fields that are not sent keep their saved value (they used to fall back to the defaults)
+    const saved: any = (await findAccountSetting('schedule', session.accountId).catch(() => null)) || {};
     const {
-      openingTime = '09:00',
-      closingTime = '18:00',
-      workingDays: requestedDays = WEEK_DAYS.join(','),
-      timezone = 'Asia/Kolkata',
-      allowOutsideHours = true,
-      autoCutoffEnabled = true,
-      dayTimings,
+      openingTime = saved.openingTime || '09:00',
+      closingTime = saved.closingTime || '18:00',
+      workingDays: requestedDays = saved.workingDays || WEEK_DAYS.join(','),
+      timezone = saved.timezone || 'Asia/Kolkata',
+      allowOutsideHours = saved.allowOutsideHours ?? true,
+      autoCutoffEnabled = saved.autoCutoffEnabled ?? true,
+      dayTimings = saved.dayTimings ?? null,
     } = body;
 
     // Days left out of workingDays are weekly days off: timers started on them count as overtime

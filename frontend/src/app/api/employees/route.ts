@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { EXCLUDE_GENERAL_TEAM } from "@/constants";
 import { readProjectAccess, saveAssignment } from "@/services/clientAssignments";
+import { cleanEmail, cleanPassword, cleanText, errorStatus, readJson } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -219,17 +220,20 @@ export async function POST(request: Request) {
   const session = await requireSession(request, { admin: true });
   if (session instanceof NextResponse) return session;
 
-  const body = await request.json();
-  const { name, email, password, role, assignedClientIds, canManageCalendar } = body;
-
-  if (!name || !email || !password) {
-    return NextResponse.json(
-      { error: "Name, email and password are required" },
-      { status: 400 }
-    );
+  let body: any, name: string, normalizedEmail: string, password: string;
+  try {
+    body = await readJson(request);
+    name = cleanText(body.name, "Name", { max: 120, required: true })!;
+    normalizedEmail = cleanEmail(body.email)!;
+    password = cleanPassword(body.password);
+    if (body.role !== undefined && body.role !== "ADMIN" && body.role !== "EMPLOYEE") {
+      return NextResponse.json({ error: "Role must be ADMIN or EMPLOYEE" }, { status: 400 });
+    }
+  } catch (err: any) {
+    const { status, error } = errorStatus(err, "Could not add the employee.");
+    return NextResponse.json({ error }, { status });
   }
-
-  const normalizedEmail = email.toLowerCase().trim();
+  const { role, assignedClientIds, canManageCalendar } = body;
   const existing = await prisma.user.findFirst({
     where: { accountId: session.accountId, email: normalizedEmail },
   });

@@ -111,6 +111,9 @@ function otherDeviceResponse(running: any) {
 }
 
 // GET /api/time
+/** Most entries one Time Sheet request returns (newest first). */
+const TIME_LIST_LIMIT = 2000;
+
 export async function GET(request: Request) {
   const session = await requireSession(request);
   if (session instanceof NextResponse) return session;
@@ -162,7 +165,7 @@ export async function GET(request: Request) {
   const entries = await prisma.timeEntry.findMany({
     where: whereClause,
     orderBy: { startedAt: "desc" },
-    take: 2000, // the Time Sheet pages through these and totals them
+    take: TIME_LIST_LIMIT, // the Time Sheet pages through these and totals them
     include: {
       ...TIMER_INCLUDE,
       user: { select: { id: true, name: true, email: true, role: true } },
@@ -172,6 +175,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     activeTimer: serializeTimer(activeTimer),
     entries,
+    // More entries than the list holds: totals would be too low, so the Time Sheet says so
+    truncated: entries.length >= TIME_LIST_LIMIT,
     isAdmin: session.role === "ADMIN",
     currentUserId: session.userId,
     serverNow: new Date().toISOString(),
@@ -471,7 +476,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Cannot log time that ends in the future" }, { status: 400 });
     }
 
-    // Manual time may not overlap another entry of the same person (including a running timer)
+    // Manual time may not overlap another entry of the same person (including a running timer).
+    // Checked again under the per-person lock below, so the same entry sent twice at once is saved once.
     const overlapping = await prisma.timeEntry.findFirst({
       where: {
         accountId: session.accountId,
@@ -501,7 +507,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const manualEntry = await prisma.timeEntry.create({
+    const manualEntry = await prisma.$transaction(async (tx: any) => {
+      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `timer:${session.userId}`);
+      const clash = await tx.timeEntry.findFirst({
+        where: {
+          accountId: session.accountId,
+          userId: session.userId,
+          startedAt: { lt: entryEnd },
+          OR: [{ stoppedAt: { gt: entryDate } }, { isRunning: true }],
+        },
+        select: { id: true },
+      });
+      if (clash) return null;
+      return tx.timeEntry.create({
       data: {
         accountId: session.accountId,
         userId: session.userId,
@@ -515,7 +533,11 @@ export async function POST(request: Request) {
         isRunning: false,
       },
       include: TIMER_INCLUDE,
+      });
     });
+    if (!manualEntry) {
+      return NextResponse.json({ error: "This time overlaps an existing time entry" }, { status: 400 });
+    }
 
     return NextResponse.json({ entry: manualEntry });
   }

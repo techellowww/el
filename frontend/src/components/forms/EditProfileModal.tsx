@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { closeOnBackdropClick } from '@/lib/modalBackdrop';
 import { useAuthStore } from '@/lib/store';
 import { getInitials } from '@/lib/utils';
+import { passwordProblem } from '@/lib/validation';
 import {
   X,
   Upload,
@@ -148,8 +149,9 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
         setError('Please enter your current password to set a new password.');
         return;
       }
-      if (newPassword.length < 6) {
-        setError('New password must be at least 6 characters long.');
+      const weak = passwordProblem(newPassword);
+      if (weak) {
+        setError(weak);
         return;
       }
       if (newPassword !== confirmPassword) {
@@ -483,7 +485,7 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-text-secondary mb-1">
-                        New Password (min 6 characters)
+                        New Password (8+ characters, letters and numbers)
                       </label>
                       <input
                         type="password"

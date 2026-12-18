@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getSubProjectsByProject } from "@/services/subProjectService";
 import { setProjectTeam } from "@/services/clientAssignments";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
+import { cleanStage, cleanText, cleanWebUrl, readJson } from "@/lib/validation";
 
 export async function GET(
   request: Request,
@@ -66,16 +67,18 @@ export async function PATCH(
   }
 
   try {
-    const body = await request.json();
-    const { clientId, name, description, stage, stagingUrl, liveUrl, isActive } = body;
+    const body = await readJson(request);
+    const { clientId, isActive } = body;
+    const name = body.name !== undefined ? cleanText(body.name, "Project name", { required: true }) : undefined;
+    const description = body.description !== undefined ? cleanText(body.description, "Description", { max: 5000 }) : undefined;
+    const stage = body.stage !== undefined ? cleanStage(body.stage) : undefined;
+    const stagingUrl = body.stagingUrl !== undefined ? cleanWebUrl(body.stagingUrl, "Staging link") : undefined;
+    const liveUrl = body.liveUrl !== undefined ? cleanWebUrl(body.liveUrl, "Live link") : undefined;
 
     const teamUserIds: string[] | null = Array.isArray(body.teamUserIds)
       ? body.teamUserIds.filter((u: unknown): u is string => typeof u === "string")
       : null;
 
-    if (name !== undefined && !name.trim()) {
-      return NextResponse.json({ error: "Project name is required" }, { status: 400 });
-    }
 
     if (clientId && clientId !== existingProject.clientId) {
       await requireClientAccess(session, clientId);
@@ -83,7 +86,7 @@ export async function PATCH(
 
     const targetStage = stage || existingProject.stage;
     const effectiveStagingUrl =
-      stagingUrl !== undefined ? stagingUrl?.trim() : existingProject.stagingUrl;
+      stagingUrl !== undefined ? stagingUrl : existingProject.stagingUrl;
 
     // Invariant: Staging URL is required before Awaiting review
     if (targetStage === "AWAITING_REVIEW" && (!effectiveStagingUrl || !effectiveStagingUrl.trim())) {
@@ -99,11 +102,11 @@ export async function PATCH(
         clientId: clientId || undefined,
         // Moved to another client: the old client's employees no longer have it by name
         assignments: clientId && clientId !== existingProject.clientId ? { set: [] } : undefined,
-        name: name !== undefined ? name.trim() : undefined,
-        description: description !== undefined ? description?.trim() || null : undefined,
+        name: name ?? undefined,
+        description,
         stage: stage ?? undefined,
-        stagingUrl: stagingUrl !== undefined ? stagingUrl?.trim() || null : undefined,
-        liveUrl: liveUrl !== undefined ? liveUrl?.trim() || null : undefined,
+        stagingUrl,
+        liveUrl,
         isActive: typeof isActive === "boolean" ? isActive : undefined,
       },
       include: {

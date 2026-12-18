@@ -30,7 +30,10 @@ const getDummyHash = () => (dummyHash ??= bcrypt.hash(`unused-${Math.random()}`,
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
+    }
     const { email, password } = body;
 
     if (!email || !password) {
@@ -171,7 +174,7 @@ export async function POST(request: Request) {
         : undefined,
     };
 
-    const token = generateToken(payload as any);
+    const token = generateToken(payload as any, user.passwordHash);
 
     try {
       await logAuditEvent({
@@ -200,14 +203,7 @@ export async function POST(request: Request) {
     if (errorMessage.includes('does not exist') || errorMessage.includes('relation') || error?.code === 'P2021') {
       errorMessage = 'Database tables have not been created yet. The next deployment will automatically create and seed all tables!';
     }
-    return NextResponse.json(
-      {
-        error: errorMessage,
-        details: error?.message || String(error),
-        code: error?.code,
-        name: error?.name,
-      },
-      { status: 500 }
-    );
+    // Internal details stay in the server log
+    return NextResponse.json({ error: errorMessage === error?.message ? 'Sign-in failed because of a server error. Please try again.' : errorMessage }, { status: 500 });
   }
 }

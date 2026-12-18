@@ -1,3 +1,4 @@
+import { cleanNumber, cleanStage, cleanText, errorStatus, readJson } from "@/lib/validation";
 import { NextResponse } from 'next/server';
 import { requireSession } from "@/lib/api";
 import { prisma } from '@/lib/prisma';
@@ -24,18 +25,12 @@ export async function PATCH(
   }
 
   try {
-    const body = await request.json();
-    const { name, description, stage, budgetHours } = body;
-
-    if (name !== undefined && !name.trim()) {
-      return NextResponse.json({ error: 'Task name cannot be empty' }, { status: 400 });
-    }
-
+    const body = await readJson(request);
     const updated = await updateSubProject(subId, session.accountId, {
-      name,
-      description,
-      stage,
-      budgetHours,
+      name: body.name !== undefined ? cleanText(body.name, 'Task name', { required: true })! : undefined,
+      description: body.description !== undefined ? cleanText(body.description, 'Description', { max: 5000 }) : undefined,
+      stage: body.stage !== undefined ? cleanStage(body.stage, 'Task stage') || undefined : undefined,
+      budgetHours: body.budgetHours !== undefined ? cleanNumber(body.budgetHours, 'Budget hours', { min: 0, max: 100000 }) : undefined,
     });
 
     if (!updated) {
@@ -59,11 +54,9 @@ export async function PATCH(
 
     return NextResponse.json({ subProject: updated });
   } catch (err: any) {
-    console.error('Error updating task:', err);
-    return NextResponse.json(
-      { error: err?.message || 'Failed to update task' },
-      { status: 500 }
-    );
+    const { status, error } = errorStatus(err, 'Failed to update task');
+    if (status >= 500) console.error('Error updating task:', err);
+    return NextResponse.json({ error }, { status });
   }
 }
 

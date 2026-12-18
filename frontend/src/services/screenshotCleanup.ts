@@ -26,7 +26,10 @@ export async function cleanupOldScreenshots({ userId }: { userId: string }): Pro
     const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
 
     let backedUpCount = 0;
+    // With auto-backup on, only screenshots that were really copied are deleted; the rest wait for the next run
+    let deletableIds: string[] | null = null;
     if (backupConfig.autoBackupEnabled) {
+      deletableIds = [];
       const expiring = await prisma.screenshotRecord.findMany({
         where: { ...accountScope, capturedAt: { lt: cutoffDate }, imageUrl: { not: '' } },
         select: { id: true },
@@ -39,14 +42,20 @@ export async function cleanupOldScreenshots({ userId }: { userId: string }): Pro
             userId,
           });
           backedUpCount = backupRes.backedUpCount;
+          if (backupRes.success) deletableIds = (backupRes.files || []).map((f) => f.id);
         } catch (backupErr) {
-          console.error('[Screenshot cleanup] Backup before purge failed:', backupErr);
+          console.error('[Screenshot cleanup] Backup before purge failed; nothing is deleted this time:', backupErr);
         }
       }
     }
 
     const result = await prisma.screenshotRecord.deleteMany({
-      where: { ...accountScope, capturedAt: { lt: cutoffDate } },
+      where: {
+        ...accountScope,
+        capturedAt: { lt: cutoffDate },
+        // Records without an image have nothing to back up
+        ...(deletableIds ? { OR: [{ id: { in: deletableIds } }, { imageUrl: '' }] } : {}),
+      },
     });
 
     return { deletedCount: result.count, backedUpCount, backupDrivePath: backupConfig.backupDrivePath, cutoffDate, retentionDays };

@@ -80,6 +80,8 @@ export default function TimeSheetPage() {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [timerDesc, setTimerDesc] = useState("");
   const [entries, setEntries] = useState<any[]>([]);
+  // The server returns at most 2,000 entries; with more, totals cover only those
+  const [entriesTruncated, setEntriesTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Filter States - Default to Today
@@ -153,7 +155,10 @@ export default function TimeSheetPage() {
       const res = await fetch(`/api/time?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        if (requestId === latestTimeRequest.current) setEntries(data.entries || []);
+        if (requestId === latestTimeRequest.current) {
+          setEntries(data.entries || []);
+          setEntriesTruncated(Boolean(data.truncated));
+        }
       }
     } catch (err) {
       console.error("Time sheet fetch error:", err);
@@ -710,6 +715,12 @@ export default function TimeSheetPage() {
         </div>
       </div>
 
+      {!loading && entriesTruncated && (
+        <div role="status" data-testid="time-truncated" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          These dates have more than {entries.length.toLocaleString()} time entries, so only the latest {entries.length.toLocaleString()} are listed and
+          the totals below do not cover all of them. Choose a shorter date range for exact totals.
+        </div>
+      )}
       {loading ? <SkeletonTable rows={3} columns={3} label="Loading time by project" /> : <TimeByTask entries={entries} />}
 
       {/* Time Entries Table */}

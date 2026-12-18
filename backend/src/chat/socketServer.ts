@@ -3,6 +3,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { prisma } from '../lib/prisma';
 import { getChannelStats } from '../lib/chatStats';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { requireJwtSecret } from '../lib/jwtSecret';
 import { employeeCanUseConversation, employeeProjectWhere } from '../lib/projectAccess';
 
@@ -267,11 +268,27 @@ export function initChatSocketServer(httpServer: HttpServer) {
           name: true,
           role: true,
           isActive: true,
+          passwordHash: true,
         },
       });
 
       if (!user || !user.isActive) {
         return next(new Error('Forbidden: Account not found or deactivated'));
+      }
+      // A session cookie ends when the password changes or when it signs out (same rules as the web app,
+      // frontend/src/lib/auth/session.ts). Socket tokens are short-lived and issued only to a valid session.
+      if (fromCookie) {
+        const fingerprint = crypto.createHash('sha256').update('session-pw:' + user.passwordHash).digest('hex').slice(0, 16);
+        if (typeof decoded.pv === 'string' && decoded.pv !== fingerprint) {
+          return next(new Error('Unauthorized: Session ended (password changed)'));
+        }
+        if (typeof decoded.jti === 'string') {
+          const signedOut = await prisma.auditLog.findFirst({
+            where: { entityType: 'SESSION', entityId: decoded.jti, action: 'LOGOUT' },
+            select: { id: true },
+          });
+          if (signedOut) return next(new Error('Unauthorized: Session ended (signed out)'));
+        }
       }
 
       socket.data.user = {

@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { invalidateServerCache } from "@/services/apiServerCache";
 import bcrypt from "bcryptjs";
+import { cleanEmail, cleanPassword, cleanText, errorStatus, readJson } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -165,15 +166,20 @@ export async function POST(request: Request) {
   const session = await requireSession(request, { admin: true });
   if (session instanceof NextResponse) return session;
 
-  const body = await request.json();
-  const { name, email, password, role } = body;
-
-  if (!name || !email || !password) {
-    return NextResponse.json(
-      { error: "Name, email and password are required" },
-      { status: 400 }
-    );
+  let input: { name: string; email: string; password: string; role?: string };
+  try {
+    const body = await readJson(request);
+    input = {
+      name: cleanText(body.name, "Name", { max: 120, required: true })!,
+      email: cleanEmail(body.email)!,
+      password: cleanPassword(body.password),
+      role: body.role,
+    };
+  } catch (err: any) {
+    const { status, error } = errorStatus(err, "Could not create the user.");
+    return NextResponse.json({ error }, { status });
   }
+  const { name, email, password, role } = input;
 
   const existing = await prisma.user.findFirst({
     where: { accountId: session.accountId, email: email.toLowerCase().trim() },

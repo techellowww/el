@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { computeActiveSeconds } from "@/services/timerEngine";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 import { readProjectAccess, saveAssignment } from "@/services/clientAssignments";
+import { cleanPassword, cleanText, errorStatus, readJson } from "@/lib/validation";
 
 // PATCH /api/employees/[id]
 export async function PATCH(
@@ -24,7 +25,15 @@ export async function PATCH(
     return NextResponse.json({ error: "Employee not found" }, { status: 404 });
   }
 
-  const body = await request.json();
+  let body: any;
+  try {
+    body = await readJson(request);
+    if (body.name !== undefined) body.name = cleanText(body.name, "Name", { max: 120, required: true });
+    if (body.password !== undefined && body.password !== null && body.password !== "") cleanPassword(body.password);
+  } catch (err: any) {
+    const { status, error } = errorStatus(err, "Could not update the employee.");
+    return NextResponse.json({ error }, { status });
+  }
   const { name, role, isActive, password, assignedClientIds, canManageCalendar } = body;
 
   if (role !== undefined && role !== "ADMIN" && role !== "EMPLOYEE") {
@@ -53,7 +62,7 @@ export async function PATCH(
   let passwordHash: string | undefined = undefined;
   if (password && typeof password === "string" && password.trim().length > 0) {
     const salt = await bcrypt.genSalt(10);
-    passwordHash = await bcrypt.hash(password.trim(), salt);
+    passwordHash = await bcrypt.hash(password, salt);
   }
 
   // If employee is being deactivated, stop any running timer they currently have

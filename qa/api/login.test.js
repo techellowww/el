@@ -36,6 +36,8 @@ const stopAll = () => p.timeEntry.updateMany({ where: { userId: { in: users.map(
   await api(a.token, 'PATCH', `/api/employees/${E1.id}`, { isActive: true });
   r = await fetch(B + '/api/auth/logout', { method: 'POST', headers: { Cookie: 'ch_session=' + e.token } });
   check('G13', 'Sign out clears the cookie', /ch_session=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(r.headers.get('set-cookie') || ''));
+  r = await api(e.token, 'GET', '/api/auth/me'); check('G13b', 'After signing out, the old session cookie no longer works', r.s === 401, { s: r.s });
+  e = await login(ALEX.email);
 
   // --- simultaneous: different browsers
   const proj = (await api(e.token, 'GET', '/api/projects')).b.projects[0].id;

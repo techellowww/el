@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 import { readProjectAccess, saveAssignment } from "@/services/clientAssignments";
 import { GENERAL_TEAM_COMPANY } from "@/constants";
+import { cleanEmail, cleanPhone, cleanText, InputError, readJson } from "@/lib/validation";
 
 export async function GET(
   request: Request,
@@ -69,14 +70,20 @@ export async function PATCH(
 
   try {
     await requireClientAccess(session, id);
-    const body = await request.json();
-    const { name, company, email, phone, notes, chatLink, assignedUserIds, isActive } = body;
-
-    if (name !== undefined && !name.trim()) {
-      return NextResponse.json({ error: "Client name is required" }, { status: 400 });
-    }
-    if (email !== undefined && !email.trim()) {
-      return NextResponse.json({ error: "Client email is required" }, { status: 400 });
+    const body = await readJson(request);
+    const { chatLink, assignedUserIds, isActive } = body;
+    // Only the fields that were sent are checked and changed
+    const name = body.name !== undefined ? cleanText(body.name, "Client name", { required: true }) : undefined;
+    const email = body.email !== undefined ? cleanEmail(body.email, "Client email") : undefined;
+    const company = body.company !== undefined ? cleanText(body.company, "Company") : undefined;
+    const phone = body.phone !== undefined ? cleanPhone(body.phone) : undefined;
+    const notes = body.notes !== undefined ? cleanText(body.notes, "Notes", { max: 5000 }) : undefined;
+    if (email) {
+      const duplicate = await prisma.client.findFirst({
+        where: { accountId: session.accountId, id: { not: id }, email: { equals: email, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (duplicate) throw new InputError("Another client already uses this email.", 409);
     }
 
     let updatedNotes = notes !== undefined ? (notes?.trim() || "") : undefined;
@@ -126,10 +133,10 @@ export async function PATCH(
       const client = await tx.client.update({
         where: { id },
         data: {
-          name: name !== undefined ? name.trim() : undefined,
-          company: company !== undefined ? company?.trim() || null : undefined,
-          email: email !== undefined ? email.trim() : undefined,
-          phone: phone !== undefined ? phone?.trim() || null : undefined,
+          name: name ?? undefined,
+          company: company !== undefined ? company : undefined,
+          email: email ?? undefined,
+          phone: phone !== undefined ? phone : undefined,
           notes: updatedNotes !== undefined ? updatedNotes || null : undefined,
           isActive: typeof isActive === "boolean" ? isActive : undefined,
         },

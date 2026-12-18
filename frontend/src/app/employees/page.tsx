@@ -671,8 +671,10 @@ export default function EmployeesPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="new-password"
                   className="form-input body-text"
                 />
+                <p className="text-[11px] text-text-secondary mt-1">At least 8 characters, with letters and numbers.</p>
               </div>
 
               <div>

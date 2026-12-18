@@ -4,6 +4,7 @@ import { employeeProjectWhere, requireClientAccess } from "@/lib/auth/access";
 import { assignmentCovers, setProjectTeam } from "@/services/clientAssignments";
 import { notifyNewClientAssignments } from "@/services/assignmentNotifications";
 import { prisma } from "@/lib/prisma";
+import { cleanStage, cleanText, cleanWebUrl, readJson } from "@/lib/validation";
 
 // GET /api/projects
 // Active projects of active clients. ?include=inactive (Admin, Projects page) adds the inactive ones.
@@ -125,8 +126,13 @@ export async function POST(request: Request) {
   if (session instanceof NextResponse) return session;
 
   try {
-    const body = await request.json();
-    const { clientId, name, description, stage, stagingUrl, liveUrl } = body;
+    const body = await readJson(request);
+    const { clientId } = body;
+    const name = cleanText(body.name, "Project name", { required: true })!;
+    const description = cleanText(body.description, "Description", { max: 5000 });
+    const stage = cleanStage(body.stage);
+    const stagingUrl = cleanWebUrl(body.stagingUrl, "Staging link");
+    const liveUrl = cleanWebUrl(body.liveUrl, "Live link");
 
     const teamUserIds: string[] | null = Array.isArray(body.teamUserIds)
       ? body.teamUserIds.filter((u: unknown): u is string => typeof u === "string")
@@ -156,11 +162,11 @@ export async function POST(request: Request) {
       data: {
         accountId: session.accountId,
         clientId,
-        name: name.trim(),
-        description: description?.trim() || null,
+        name,
+        description,
         stage: projectStage,
-        stagingUrl: stagingUrl?.trim() || null,
-        liveUrl: liveUrl?.trim() || null,
+        stagingUrl,
+        liveUrl,
       },
       include: {
         client: {
