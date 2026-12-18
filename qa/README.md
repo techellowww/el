@@ -16,7 +16,7 @@ node setpw.js                         # known test passwords in the copy (writes
 cd ../../frontend && npx next build && npx next start -p 3100 &      # app on the copy
 cd ../qa/api && PORT=5101 CHAT_SERVER_PORT=5101 node chat-only-server.js &   # chat server on the copy
 cd ../.. && bash qa/run-api.sh        # 19 API suites
-bash qa/run-ui.sh                     # 18 browser suites (Playwright with installed Chrome)
+bash qa/run-ui.sh                     # 19 browser suites (Playwright with installed Chrome)
 ```
 
 Afterwards: stop both servers, `node qa/api/clone.js drop`, and rebuild `frontend` normally (`npx next build`)
@@ -55,6 +55,7 @@ restart the app on 3100 after replacing the copy: its open connections to the ol
 | UI `timerui` | Screen-share rules, refresh, tab close, failed stop, inactivity 10 + 5 minutes |
 | UI `dateui` | Date fields: no past dates when planning, start never after end, history filters stop at today |
 | UI `caltimeui` | Meeting times: the end follows the start, earlier end times are disabled, create / edit / delete for Admin and Employee |
+| UI `timesummaryui` | Time Sheet "Time by Project & Task": totals, tasks, layout at four screen sizes |
 | UI `mailui` | Mail page layout, report preview and its link to the Time Sheet |
 | UI `docui` | Invoice quantities and prices, editing drafts, the proposal text editor, AI draft after a dropped connection |
 | UI `optionsui` | Every button and option of Invoices and Proposals: CRUD, validation, links, filters, paging, bulk delete, editor tools, client signing and declining |
